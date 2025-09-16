@@ -3,25 +3,58 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+
+type Church = {
+  id: string;
+  name: string;
+};
 
 export default function Login() {
   const [fullName, setFullName] = useState("");
   const [selectedChurch, setSelectedChurch] = useState("");
   const [pin, setPin] = useState("");
+  const [isLogging, setIsLogging] = useState(false);
+  const { toast } = useToast();
   
-  // todo: remove mock functionality - replace with real church list
-  const mockChurches = [
-    "Grace Community Church",
-    "First Baptist Church", 
-    "New Life Christian Center",
-    "Trinity Methodist Church",
-    "Hope Fellowship Church"
-  ];
+  // Load churches from API
+  const { data: churches = [], isLoading: churchesLoading } = useQuery<Church[]>({
+    queryKey: ['/api/churches'],
+    retry: false
+  });
 
-  const handleLogin = () => {
-    console.log("Login attempt:", { fullName, selectedChurch, pin });
-    // This will be replaced with actual authentication
+  const handleLogin = async () => {
+    if (!isFormValid) return;
+    
+    setIsLogging(true);
+    try {
+      const response = await apiRequest('POST', '/api/auth/demo-login', {
+        fullName,
+        churchId: selectedChurch,
+        pin
+      });
+      
+      toast({
+        title: "Welcome!",
+        description: "You have been logged in successfully."
+      });
+      
+      // Refresh the page to show the authenticated app
+      window.location.reload();
+      
+    } catch (error: any) {
+      console.error('Login failed:', error);
+      toast({
+        title: "Login Failed",
+        description: error.message || "Please check your credentials and try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsLogging(false);
+    }
   };
 
   const isFormValid = fullName && selectedChurch && pin.length === 4;
@@ -56,14 +89,14 @@ export default function Login() {
             
             <div className="space-y-2">
               <Label htmlFor="church">Select Your Church</Label>
-              <Select value={selectedChurch} onValueChange={setSelectedChurch}>
+              <Select value={selectedChurch} onValueChange={setSelectedChurch} disabled={churchesLoading}>
                 <SelectTrigger data-testid="select-church">
-                  <SelectValue placeholder="Choose your church" />
+                  <SelectValue placeholder={churchesLoading ? "Loading churches..." : "Choose your church"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {mockChurches.map((church) => (
-                    <SelectItem key={church} value={church}>
-                      {church}
+                  {churches.map((church) => (
+                    <SelectItem key={church.id} value={church.id}>
+                      {church.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -87,10 +120,10 @@ export default function Login() {
           <Button 
             className="w-full"
             onClick={handleLogin}
-            disabled={!isFormValid}
+            disabled={!isFormValid || isLogging || churchesLoading}
             data-testid="button-login"
           >
-            Sign In
+            {isLogging ? "Signing In..." : "Sign In"}
           </Button>
           
           <div className="text-center space-y-2">

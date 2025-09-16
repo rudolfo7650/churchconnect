@@ -1,38 +1,322 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import {
+  users,
+  churches,
+  events,
+  prayerRequests,
+  prayers,
+  announcements,
+  products,
+  cartItems,
+  chatRooms,
+  chatMessages,
+  eventRegistrations,
+  type User,
+  type UpsertUser,
+  type Church,
+  type InsertChurch,
+  type Event,
+  type InsertEvent,
+  type PrayerRequest,
+  type InsertPrayerRequest,
+  type Announcement,
+  type InsertAnnouncement,
+  type Product,
+  type InsertProduct,
+  type EventRegistration,
+  type ChatRoom,
+  type ChatMessage,
+  type CartItem
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, desc, and, count, sql } from "drizzle-orm";
+import bcrypt from "bcrypt";
 
 export interface IStorage {
+  // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  getUserByFullNameAndChurch(fullName: string, churchId: string): Promise<User | undefined>;
+  updateUserPin(id: string, pin: string): Promise<User>;
+  verifyUserPin(user: User, pin: string): Promise<boolean>;
+  isUserChurchAdmin(userId: string): Promise<boolean>;
+  isUserSuperAdmin(userId: string): Promise<boolean>;
+
+  // Church operations
+  getAllChurches(): Promise<Church[]>;
+  getChurch(id: string): Promise<Church | undefined>;
+  createChurch(church: InsertChurch): Promise<Church>;
+  
+  // Event operations
+  getEventsByChurch(churchId: string): Promise<Event[]>;
+  getEvent(id: string): Promise<Event | undefined>;
+  createEvent(event: InsertEvent): Promise<Event>;
+  registerForEvent(eventId: string, userId: string): Promise<EventRegistration>;
+  getEventRegistrations(eventId: string): Promise<number>;
+  getUserEventRegistration(eventId: string, userId: string): Promise<EventRegistration | undefined>;
+
+  // Prayer request operations
+  getPrayerRequestsByChurch(churchId: string): Promise<PrayerRequest[]>;
+  createPrayerRequest(prayerRequest: InsertPrayerRequest): Promise<PrayerRequest>;
+  prayForRequest(prayerRequestId: string, userId: string): Promise<void>;
+  getUserPrayerForRequest(prayerRequestId: string, userId: string): Promise<boolean>;
+
+  // Announcement operations
+  getAnnouncementsByChurch(churchId: string): Promise<Announcement[]>;
+  createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement>;
+
+  // Product operations
+  getProductsByChurch(churchId: string): Promise<Product[]>;
+  getProduct(id: string): Promise<Product | undefined>;
+  createProduct(product: InsertProduct): Promise<Product>;
+  
+  // Cart operations
+  getCartItems(userId: string): Promise<CartItem[]>;
+  addToCart(userId: string, productId: string, quantity?: number): Promise<CartItem>;
+  removeFromCart(userId: string, productId: string): Promise<void>;
+
+  // Chat operations
+  getChatRoomsByChurch(churchId: string): Promise<ChatRoom[]>;
+  getChatMessages(chatRoomId: string): Promise<ChatMessage[]>;
+  createChatMessage(userId: string, chatRoomId: string, content: string): Promise<ChatMessage>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
+  // User operations (required for Replit Auth)
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
   }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    // Hash PIN if provided
+    if (userData.pin) {
+      userData.pin = await bcrypt.hash(userData.pin, 10);
+    }
+    
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async getUserByFullNameAndChurch(fullName: string, churchId: string): Promise<User | undefined> {
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.fullName, fullName), eq(users.churchId, churchId)));
+    return user;
+  }
+
+  async updateUserPin(id: string, pin: string): Promise<User> {
+    const hashedPin = await bcrypt.hash(pin, 10);
+    const [user] = await db
+      .update(users)
+      .set({ pin: hashedPin, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    return user;
+  }
+
+  async verifyUserPin(user: User, pin: string): Promise<boolean> {
+    if (!user.pin) return false;
+    return await bcrypt.compare(pin, user.pin);
+  }
+
+  async isUserChurchAdmin(userId: string): Promise<boolean> {
+    const user = await this.getUser(userId);
+    return user?.role === 'churchAdmin' || user?.role === 'superAdmin' || false;
+  }
+
+  async isUserSuperAdmin(userId: string): Promise<boolean> {
+    const user = await this.getUser(userId);
+    return user?.role === 'superAdmin' || false;
+  }
+
+  // Church operations
+  async getAllChurches(): Promise<Church[]> {
+    return await db.select().from(churches).where(eq(churches.isActive, true));
+  }
+
+  async getChurch(id: string): Promise<Church | undefined> {
+    const [church] = await db.select().from(churches).where(eq(churches.id, id));
+    return church;
+  }
+
+  async createChurch(churchData: InsertChurch): Promise<Church> {
+    const [church] = await db.insert(churches).values(churchData).returning();
+    return church;
+  }
+
+  // Event operations
+  async getEventsByChurch(churchId: string): Promise<Event[]> {
+    return await db
+      .select()
+      .from(events)
+      .where(and(eq(events.churchId, churchId), eq(events.isActive, true)))
+      .orderBy(desc(events.startTime));
+  }
+
+  async getEvent(id: string): Promise<Event | undefined> {
+    const [event] = await db.select().from(events).where(eq(events.id, id));
+    return event;
+  }
+
+  async createEvent(eventData: InsertEvent): Promise<Event> {
+    const [event] = await db.insert(events).values(eventData).returning();
+    return event;
+  }
+
+  async registerForEvent(eventId: string, userId: string): Promise<EventRegistration> {
+    const [registration] = await db
+      .insert(eventRegistrations)
+      .values({ eventId, userId })
+      .returning();
+    return registration;
+  }
+
+  async getEventRegistrations(eventId: string): Promise<number> {
+    const [result] = await db
+      .select({ count: count() })
+      .from(eventRegistrations)
+      .where(eq(eventRegistrations.eventId, eventId));
+    return result.count;
+  }
+
+  async getUserEventRegistration(eventId: string, userId: string): Promise<EventRegistration | undefined> {
+    const [registration] = await db
+      .select()
+      .from(eventRegistrations)
+      .where(and(
+        eq(eventRegistrations.eventId, eventId),
+        eq(eventRegistrations.userId, userId)
+      ));
+    return registration;
+  }
+
+  // Prayer request operations
+  async getPrayerRequestsByChurch(churchId: string): Promise<PrayerRequest[]> {
+    return await db
+      .select()
+      .from(prayerRequests)
+      .where(and(eq(prayerRequests.churchId, churchId), eq(prayerRequests.isActive, true)))
+      .orderBy(desc(prayerRequests.createdAt));
+  }
+
+  async createPrayerRequest(prayerData: InsertPrayerRequest): Promise<PrayerRequest> {
+    const [request] = await db.insert(prayerRequests).values(prayerData).returning();
+    return request;
+  }
+
+  async prayForRequest(prayerRequestId: string, userId: string): Promise<void> {
+    await db.insert(prayers).values({ prayerRequestId, userId });
+    // Update prayer count
+    await db
+      .update(prayerRequests)
+      .set({ 
+        prayerCount: sql`${prayerRequests.prayerCount} + 1`,
+        updatedAt: new Date()
+      })
+      .where(eq(prayerRequests.id, prayerRequestId));
+  }
+
+  async getUserPrayerForRequest(prayerRequestId: string, userId: string): Promise<boolean> {
+    const [prayer] = await db
+      .select()
+      .from(prayers)
+      .where(and(
+        eq(prayers.prayerRequestId, prayerRequestId),
+        eq(prayers.userId, userId)
+      ));
+    return !!prayer;
+  }
+
+  // Announcement operations
+  async getAnnouncementsByChurch(churchId: string): Promise<Announcement[]> {
+    return await db
+      .select()
+      .from(announcements)
+      .where(and(eq(announcements.churchId, churchId), eq(announcements.isActive, true)))
+      .orderBy(desc(announcements.createdAt));
+  }
+
+  async createAnnouncement(announcementData: InsertAnnouncement): Promise<Announcement> {
+    const [announcement] = await db.insert(announcements).values(announcementData).returning();
+    return announcement;
+  }
+
+  // Product operations
+  async getProductsByChurch(churchId: string): Promise<Product[]> {
+    return await db
+      .select()
+      .from(products)
+      .where(and(eq(products.churchId, churchId), eq(products.isActive, true)))
+      .orderBy(desc(products.createdAt));
+  }
+
+  async getProduct(id: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    return product;
+  }
+
+  async createProduct(productData: InsertProduct): Promise<Product> {
+    const [product] = await db.insert(products).values(productData).returning();
+    return product;
+  }
+
+  // Cart operations
+  async getCartItems(userId: string): Promise<CartItem[]> {
+    return await db.select().from(cartItems).where(eq(cartItems.userId, userId));
+  }
+
+  async addToCart(userId: string, productId: string, quantity = 1): Promise<CartItem> {
+    const [cartItem] = await db
+      .insert(cartItems)
+      .values({ userId, productId, quantity })
+      .onConflictDoUpdate({
+        target: [cartItems.userId, cartItems.productId],
+        set: { quantity: sql`${cartItems.quantity} + ${quantity}` }
+      })
+      .returning();
+    return cartItem;
+  }
+
+  async removeFromCart(userId: string, productId: string): Promise<void> {
+    await db
+      .delete(cartItems)
+      .where(and(eq(cartItems.userId, userId), eq(cartItems.productId, productId)));
+  }
+
+  // Chat operations
+  async getChatRoomsByChurch(churchId: string): Promise<ChatRoom[]> {
+    return await db
+      .select()
+      .from(chatRooms)
+      .where(and(eq(chatRooms.churchId, churchId), eq(chatRooms.isActive, true)));
+  }
+
+  async getChatMessages(chatRoomId: string): Promise<ChatMessage[]> {
+    return await db
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.chatRoomId, chatRoomId))
+      .orderBy(chatMessages.createdAt);
+  }
+
+  async createChatMessage(userId: string, chatRoomId: string, content: string): Promise<ChatMessage> {
+    const [message] = await db
+      .insert(chatMessages)
+      .values({ userId, chatRoomId, content })
+      .returning();
+    return message;
+  }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

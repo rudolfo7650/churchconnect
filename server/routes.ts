@@ -1,13 +1,273 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertEventSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Custom authentication route for demo login (full name, church, PIN)
+  app.post('/api/auth/demo-login', async (req, res) => {
+    try {
+      const { fullName, churchId, pin } = req.body;
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+      if (!fullName || !churchId || !pin) {
+        return res.status(400).json({ message: 'Full name, church, and PIN are required' });
+      }
+
+      // Find user by full name and church
+      const user = await storage.getUserByFullNameAndChurch(fullName, churchId);
+      if (!user) {
+        return res.status(401).json({ message: 'User not found' });
+      }
+
+      // Verify PIN
+      if (user.pin !== pin) {
+        return res.status(401).json({ message: 'Invalid PIN' });
+      }
+
+      if (!user.isActive) {
+        return res.status(401).json({ message: 'Account is inactive' });
+      }
+
+      // Set user session (simplified for demo)
+      (req as any).session.userId = user.id;
+      (req as any).session.churchId = user.churchId;
+      (req as any).session.userRole = user.role;
+
+      res.json({ 
+        user: {
+          id: user.id,
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          churchId: user.churchId
+        },
+        message: 'Login successful' 
+      });
+    } catch (error) {
+      console.error('Demo login error:', error);
+      res.status(500).json({ message: 'Login failed' });
+    }
+  });
+
+  // Get current user
+  app.get('/api/auth/user', async (req, res) => {
+    try {
+      const userId = (req as any).session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: 'Not authenticated' });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ message: 'User not found' });
+      }
+
+      res.json({
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        churchId: user.churchId
+      });
+    } catch (error) {
+      console.error('Get user error:', error);
+      res.status(500).json({ message: 'Failed to get user' });
+    }
+  });
+
+  // Logout
+  app.post('/api/auth/logout', async (req, res) => {
+    try {
+      (req as any).session.destroy((err: any) => {
+        if (err) {
+          return res.status(500).json({ message: 'Logout failed' });
+        }
+        res.json({ message: 'Logged out successfully' });
+      });
+    } catch (error) {
+      console.error('Logout error:', error);
+      res.status(500).json({ message: 'Logout failed' });
+    }
+  });
+
+  // Get all churches (for login dropdown)
+  app.get('/api/churches', async (req, res) => {
+    try {
+      const churches = await storage.getAllChurches();
+      res.json(churches);
+    } catch (error) {
+      console.error('Get churches error:', error);
+      res.status(500).json({ message: 'Failed to get churches' });
+    }
+  });
+
+  // Middleware to check authentication
+  const requireAuth = (req: any, res: any, next: any) => {
+    const userId = req.session?.userId;
+    if (!userId) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    req.userId = userId;
+    req.churchId = req.session.churchId;
+    req.userRole = req.session.userRole;
+    next();
+  };
+
+  // Events API
+  app.get('/api/events', requireAuth, async (req: any, res) => {
+    try {
+      const events = await storage.getEventsByChurch(req.churchId);
+      res.json(events);
+    } catch (error) {
+      console.error('Get events error:', error);
+      res.status(500).json({ message: 'Failed to get events' });
+    }
+  });
+
+  app.post('/api/events', requireAuth, async (req: any, res) => {
+    try {
+      const eventData = insertEventSchema.parse(req.body);
+      const event = await storage.createEvent({
+        ...eventData,
+        churchId: req.churchId,
+        createdById: req.userId
+      });
+      res.status(201).json(event);
+    } catch (error) {
+      console.error('Create event error:', error);
+      res.status(500).json({ message: 'Failed to create event' });
+    }
+  });
+
+  app.post('/api/events/:eventId/register', requireAuth, async (req: any, res) => {
+    try {
+      const { eventId } = req.params;
+      
+      // Check if already registered
+      const existing = await storage.getUserEventRegistration(eventId, req.userId);
+      if (existing) {
+        return res.status(400).json({ message: 'Already registered for this event' });
+      }
+
+      const registration = await storage.registerForEvent(eventId, req.userId);
+      res.status(201).json(registration);
+    } catch (error) {
+      console.error('Event registration error:', error);
+      res.status(500).json({ message: 'Failed to register for event' });
+    }
+  });
+
+  // Prayer Requests API
+  app.get('/api/prayer-requests', requireAuth, async (req: any, res) => {
+    try {
+      const prayers = await storage.getPrayerRequestsByChurch(req.churchId);
+      
+      // Add user prayer status for each request
+      const prayersWithStatus = await Promise.all(
+        prayers.map(async (prayer) => {
+          const userHasPrayed = await storage.getUserPrayerForRequest(prayer.id, req.userId);
+          return { ...prayer, userHasPrayed };
+        })
+      );
+      
+      res.json(prayersWithStatus);
+    } catch (error) {
+      console.error('Get prayer requests error:', error);
+      res.status(500).json({ message: 'Failed to get prayer requests' });
+    }
+  });
+
+  app.post('/api/prayer-requests', requireAuth, async (req: any, res) => {
+    try {
+      const prayerData = insertPrayerRequestSchema.parse(req.body);
+      const prayer = await storage.createPrayerRequest({
+        ...prayerData,
+        userId: req.userId,
+        churchId: req.churchId
+      });
+      res.status(201).json(prayer);
+    } catch (error) {
+      console.error('Create prayer request error:', error);
+      res.status(500).json({ message: 'Failed to create prayer request' });
+    }
+  });
+
+  app.post('/api/prayer-requests/:prayerId/pray', requireAuth, async (req: any, res) => {
+    try {
+      const { prayerId } = req.params;
+      
+      // Check if already prayed
+      const alreadyPrayed = await storage.getUserPrayerForRequest(prayerId, req.userId);
+      if (alreadyPrayed) {
+        return res.status(400).json({ message: 'Already prayed for this request' });
+      }
+
+      await storage.prayForRequest(prayerId, req.userId);
+      res.json({ message: 'Prayer recorded' });
+    } catch (error) {
+      console.error('Pray for request error:', error);
+      res.status(500).json({ message: 'Failed to record prayer' });
+    }
+  });
+
+  // Announcements API
+  app.get('/api/announcements', requireAuth, async (req: any, res) => {
+    try {
+      const announcements = await storage.getAnnouncementsByChurch(req.churchId);
+      res.json(announcements);
+    } catch (error) {
+      console.error('Get announcements error:', error);
+      res.status(500).json({ message: 'Failed to get announcements' });
+    }
+  });
+
+  app.post('/api/announcements', requireAuth, async (req: any, res) => {
+    try {
+      const announcementData = insertAnnouncementSchema.parse(req.body);
+      const announcement = await storage.createAnnouncement({
+        ...announcementData,
+        authorId: req.userId,
+        churchId: req.churchId
+      });
+      res.status(201).json(announcement);
+    } catch (error) {
+      console.error('Create announcement error:', error);
+      res.status(500).json({ message: 'Failed to create announcement' });
+    }
+  });
+
+  // Products API
+  app.get('/api/products', requireAuth, async (req: any, res) => {
+    try {
+      const products = await storage.getProductsByChurch(req.churchId);
+      res.json(products);
+    } catch (error) {
+      console.error('Get products error:', error);
+      res.status(500).json({ message: 'Failed to get products' });
+    }
+  });
+
+  // Chat Rooms API
+  app.get('/api/chat-rooms', requireAuth, async (req: any, res) => {
+    try {
+      const chatRooms = await storage.getChatRoomsByChurch(req.churchId);
+      res.json(chatRooms);
+    } catch (error) {
+      console.error('Get chat rooms error:', error);
+      res.status(500).json({ message: 'Failed to get chat rooms' });
+    }
+  });
+
+  app.get('/api/chat-rooms/:roomId/messages', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId } = req.params;
+      const messages = await storage.getChatMessages(roomId);
+      res.json(messages);
+    } catch (error) {
+      console.error('Get chat messages error:', error);
+      res.status(500).json({ message: 'Failed to get messages' });
+    }
+  });
 
   const httpServer = createServer(app);
 
