@@ -17,6 +17,7 @@ export default function Login() {
   const [fullName, setFullName] = useState("");
   const [selectedChurch, setSelectedChurch] = useState("");
   const [pin, setPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
   const [isLogging, setIsLogging] = useState(false);
   const { toast } = useToast();
   
@@ -57,7 +58,7 @@ export default function Login() {
     }
   };
 
-  const isFormValid = fullName && selectedChurch && pin.length === 4;
+  const isFormValid = fullName && selectedChurch && pin.length === 4 && pin === confirmPin;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
@@ -70,7 +71,7 @@ export default function Login() {
             Church Connect
           </CardTitle>
           <p className="text-muted-foreground">
-            Connect with your church community
+            Sign up to connect with your church community
           </p>
         </CardHeader>
         
@@ -104,7 +105,7 @@ export default function Login() {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="pin">4-Digit PIN</Label>
+              <Label htmlFor="pin">Enter 4-Digit PIN</Label>
               <Input
                 id="pin"
                 type="password"
@@ -115,22 +116,38 @@ export default function Login() {
                 data-testid="input-pin"
               />
             </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="confirmPin">Confirm 4-Digit PIN</Label>
+              <Input
+                id="confirmPin"
+                type="password"
+                placeholder="Re-enter your 4-digit PIN"
+                maxLength={4}
+                value={confirmPin}
+                onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+                data-testid="input-confirm-pin"
+              />
+              {pin && confirmPin && pin !== confirmPin && (
+                <p className="text-sm text-destructive">PINs do not match</p>
+              )}
+            </div>
           </div>
           
           <Button 
             className="w-full"
             onClick={handleLogin}
             disabled={!isFormValid || isLogging || churchesLoading}
-            data-testid="button-login"
+            data-testid="button-signup"
           >
-            {isLogging ? "Signing In..." : "Sign In"}
+            {isLogging ? "Signing Up..." : "Sign Up"}
           </Button>
           
           <div className="text-center space-y-2">
             <p className="text-sm text-muted-foreground">
               New to Church Connect?
             </p>
-            <Button variant="link" data-testid="button-contact-admin">
+            <Button variant="ghost" data-testid="button-contact-admin">
               Contact your church administrator
             </Button>
           </div>
