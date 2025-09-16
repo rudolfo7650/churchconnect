@@ -335,6 +335,158 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Live Streaming API
+  app.get('/api/live-streams', requireAuth, async (req: any, res) => {
+    try {
+      // Super admin sees all streams, others see their church's streams
+      const streams = req.userRole === 'superAdmin' 
+        ? await storage.getAllLiveStreams()
+        : await storage.getLiveStreamsByChurch(req.churchId);
+      res.json(streams);
+    } catch (error) {
+      console.error('Get live streams error:', error);
+      res.status(500).json({ message: 'Failed to get live streams' });
+    }
+  });
+
+  app.get('/api/live-streams/:streamId', requireAuth, async (req: any, res) => {
+    try {
+      const { streamId } = req.params;
+      const stream = await storage.getLiveStream(streamId);
+      if (!stream) {
+        return res.status(404).json({ message: 'Stream not found' });
+      }
+      res.json(stream);
+    } catch (error) {
+      console.error('Get live stream error:', error);
+      res.status(500).json({ message: 'Failed to get live stream' });
+    }
+  });
+
+  app.post('/api/live-streams', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { title, description, streamUrl, thumbnailUrl, scheduledAt } = req.body;
+      
+      if (!title || !streamUrl) {
+        return res.status(400).json({ message: 'Title and stream URL are required' });
+      }
+
+      const stream = await storage.createLiveStream({
+        title,
+        description,
+        streamUrl,
+        thumbnailUrl,
+        scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+        isLive: false,
+        churchId: req.churchId,
+        createdById: req.userId,
+        isActive: true
+      });
+      
+      res.status(201).json(stream);
+    } catch (error) {
+      console.error('Create live stream error:', error);
+      res.status(500).json({ message: 'Failed to create live stream' });
+    }
+  });
+
+  app.patch('/api/live-streams/:streamId', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { streamId } = req.params;
+      const updates = req.body;
+      
+      const stream = await storage.getLiveStream(streamId);
+      if (!stream) {
+        return res.status(404).json({ message: 'Stream not found' });
+      }
+
+      // Check permissions
+      if (req.userRole !== 'superAdmin' && stream.churchId !== req.churchId) {
+        return res.status(403).json({ message: 'Unauthorized' });
+      }
+
+      const updatedStream = await storage.updateLiveStream(streamId, updates);
+      res.json(updatedStream);
+    } catch (error) {
+      console.error('Update live stream error:', error);
+      res.status(500).json({ message: 'Failed to update live stream' });
+    }
+  });
+
+  app.delete('/api/live-streams/:streamId', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { streamId } = req.params;
+      
+      const stream = await storage.getLiveStream(streamId);
+      if (!stream) {
+        return res.status(404).json({ message: 'Stream not found' });
+      }
+
+      // Check permissions
+      if (req.userRole !== 'superAdmin' && stream.churchId !== req.churchId) {
+        return res.status(403).json({ message: 'Unauthorized' });
+      }
+
+      await storage.deleteLiveStream(streamId);
+      res.json({ message: 'Stream deleted successfully' });
+    } catch (error) {
+      console.error('Delete live stream error:', error);
+      res.status(500).json({ message: 'Failed to delete live stream' });
+    }
+  });
+
+  app.post('/api/live-streams/:streamId/join', requireAuth, async (req: any, res) => {
+    try {
+      const { streamId } = req.params;
+      await storage.joinLiveStream(streamId, req.userId);
+      const viewerCount = await storage.getStreamViewerCount(streamId);
+      res.json({ message: 'Joined stream', viewerCount });
+    } catch (error) {
+      console.error('Join stream error:', error);
+      res.status(500).json({ message: 'Failed to join stream' });
+    }
+  });
+
+  app.post('/api/live-streams/:streamId/leave', requireAuth, async (req: any, res) => {
+    try {
+      const { streamId } = req.params;
+      await storage.leaveLiveStream(streamId, req.userId);
+      const viewerCount = await storage.getStreamViewerCount(streamId);
+      res.json({ message: 'Left stream', viewerCount });
+    } catch (error) {
+      console.error('Leave stream error:', error);
+      res.status(500).json({ message: 'Failed to leave stream' });
+    }
+  });
+
+  app.patch('/api/live-streams/:streamId/toggle-live', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { streamId } = req.params;
+      const { isLive } = req.body;
+      
+      const stream = await storage.getLiveStream(streamId);
+      if (!stream) {
+        return res.status(404).json({ message: 'Stream not found' });
+      }
+
+      // Check permissions
+      if (req.userRole !== 'superAdmin' && stream.churchId !== req.churchId) {
+        return res.status(403).json({ message: 'Unauthorized' });
+      }
+
+      const updatedStream = await storage.updateLiveStream(streamId, {
+        isLive,
+        startedAt: isLive ? new Date() : stream.startedAt,
+        endedAt: !isLive ? new Date() : null
+      });
+      
+      res.json(updatedStream);
+    } catch (error) {
+      console.error('Toggle live stream error:', error);
+      res.status(500).json({ message: 'Failed to toggle live stream' });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;
