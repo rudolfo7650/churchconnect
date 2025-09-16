@@ -21,6 +21,11 @@ export const eventCategoryEnum = pgEnum('event_category', ['service', 'social', 
 export const prayerCategoryEnum = pgEnum('prayer_category', ['health', 'family', 'spiritual', 'financial', 'other']);
 export const priorityEnum = pgEnum('priority', ['low', 'medium', 'high']);
 export const productCategoryEnum = pgEnum('product_category', ['books', 'music', 'apparel', 'accessories', 'digital']);
+export const paymentStatusEnum = pgEnum('payment_status', ['pending', 'completed', 'failed', 'refunded']);
+export const donationTypeEnum = pgEnum('donation_type', ['one_time', 'recurring']);
+export const donationFrequencyEnum = pgEnum('donation_frequency', ['weekly', 'monthly', 'quarterly', 'yearly']);
+export const transactionTypeEnum = pgEnum('transaction_type', ['donation', 'ticket', 'product', 'subscription']);
+export const subscriptionStatusEnum = pgEnum('subscription_status', ['active', 'past_due', 'canceled', 'unpaid']);
 
 // Session storage table (required for Replit Auth)
 export const sessions = pgTable(
@@ -59,6 +64,8 @@ export const users = pgTable("users", {
   role: userRoleEnum("role").default("member").notNull(),
   churchId: varchar("church_id").references(() => churches.id),
   pin: varchar("pin", { length: 60 }), // Increased for bcrypt hash
+  stripeCustomerId: varchar("stripe_customer_id"),
+  stripeSubscriptionId: varchar("stripe_subscription_id"),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -76,6 +83,9 @@ export const events = pgTable("events", {
   category: eventCategoryEnum("category").notNull(),
   maxAttendees: integer("max_attendees"),
   ticketPrice: decimal("ticket_price", { precision: 10, scale: 2 }),
+  ticketsAvailable: integer("tickets_available"),
+  ticketsSold: integer("tickets_sold").default(0),
+  requiresPayment: boolean("requires_payment").default(false),
   imageUrl: text("image_url"),
   churchId: varchar("church_id").references(() => churches.id).notNull(),
   createdById: varchar("created_by_id").references(() => users.id).notNull(),
@@ -90,8 +100,12 @@ export const eventRegistrations = pgTable("event_registrations", {
   eventId: varchar("event_id").references(() => events.id).notNull(),
   userId: varchar("user_id").references(() => users.id).notNull(),
   registeredAt: timestamp("registered_at").defaultNow(),
-  paymentStatus: varchar("payment_status").default("pending"),
+  paymentStatus: paymentStatusEnum("payment_status").default("pending"),
   ticketCode: text("ticket_code"),
+  qrCode: text("qr_code"), // Base64 encoded QR code image
+  stripePaymentIntentId: varchar("stripe_payment_intent_id"),
+  amountPaid: decimal("amount_paid", { precision: 10, scale: 2 }),
+  emailSent: boolean("email_sent").default(false),
 }, (table) => [unique().on(table.eventId, table.userId)]);
 
 // Prayer requests table
@@ -205,6 +219,90 @@ export const liveStreamViewers = pgTable("live_stream_viewers", {
   leftAt: timestamp("left_at"),
 }, (table) => [unique().on(table.streamId, table.userId)]);
 
+// Donations table
+export const donations = pgTable("donations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  donationType: donationTypeEnum("donation_type").notNull(),
+  frequency: donationFrequencyEnum("frequency"),
+  stripePaymentIntentId: varchar("stripe_payment_intent_id"),
+  stripeSubscriptionId: varchar("stripe_subscription_id"),
+  paymentStatus: paymentStatusEnum("payment_status").default("pending"),
+  donationMessage: text("donation_message"),
+  isAnonymous: boolean("is_anonymous").default(false),
+  emailReceiptSent: boolean("email_receipt_sent").default(false),
+  nextDonationDate: timestamp("next_donation_date"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Subscription plans for churches
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  price: decimal("price", { precision: 10, scale: 2 }).notNull(),
+  currency: varchar("currency").default("usd"),
+  billingInterval: varchar("billing_interval").default("monthly"), // monthly, yearly
+  features: jsonb("features"), // JSON array of features
+  maxMembers: integer("max_members"),
+  maxEvents: integer("max_events"),
+  maxStorage: integer("max_storage"), // in MB
+  stripePriceId: varchar("stripe_price_id"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Church subscriptions
+export const churchSubscriptions = pgTable("church_subscriptions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  planId: varchar("plan_id").references(() => subscriptionPlans.id).notNull(),
+  stripeSubscriptionId: varchar("stripe_subscription_id"),
+  stripeCustomerId: varchar("stripe_customer_id"),
+  status: subscriptionStatusEnum("status").default("active"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Transactions table (for all payment records)
+export const transactions = pgTable("transactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  transactionType: transactionTypeEnum("transaction_type").notNull(),
+  relatedId: varchar("related_id"), // ID of related donation, ticket, product, etc.
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  platformFee: decimal("platform_fee", { precision: 10, scale: 2 }).default('0'),
+  churchAmount: decimal("church_amount", { precision: 10, scale: 2 }).notNull(),
+  stripePaymentIntentId: varchar("stripe_payment_intent_id"),
+  stripeTransferId: varchar("stripe_transfer_id"),
+  paymentStatus: paymentStatusEnum("payment_status").default("pending"),
+  currency: varchar("currency").default("usd"),
+  description: text("description"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Commission settings (per church or global)
+export const commissionSettings = pgTable("commission_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  churchId: varchar("church_id").references(() => churches.id), // null = global setting
+  transactionType: transactionTypeEnum("transaction_type").notNull(),
+  commissionPercentage: decimal("commission_percentage", { precision: 5, scale: 2 }).notNull(),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Zod schemas for validation
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -250,6 +348,37 @@ export const insertLiveStreamSchema = createInsertSchema(liveStreams).omit({
   updatedAt: true,
 });
 
+export const insertDonationSchema = createInsertSchema(donations).omit({
+  id: true,
+  emailReceiptSent: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertSubscriptionPlanSchema = createInsertSchema(subscriptionPlans).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertChurchSubscriptionSchema = createInsertSchema(churchSubscriptions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertTransactionSchema = createInsertSchema(transactions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertCommissionSettingSchema = createInsertSchema(commissionSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Types for TypeScript
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -272,6 +401,21 @@ export type InsertProduct = z.infer<typeof insertProductSchema>;
 
 export type LiveStream = typeof liveStreams.$inferSelect;
 export type InsertLiveStream = z.infer<typeof insertLiveStreamSchema>;
+
+export type Donation = typeof donations.$inferSelect;
+export type InsertDonation = z.infer<typeof insertDonationSchema>;
+
+export type SubscriptionPlan = typeof subscriptionPlans.$inferSelect;
+export type InsertSubscriptionPlan = z.infer<typeof insertSubscriptionPlanSchema>;
+
+export type ChurchSubscription = typeof churchSubscriptions.$inferSelect;
+export type InsertChurchSubscription = z.infer<typeof insertChurchSubscriptionSchema>;
+
+export type Transaction = typeof transactions.$inferSelect;
+export type InsertTransaction = z.infer<typeof insertTransactionSchema>;
+
+export type CommissionSetting = typeof commissionSettings.$inferSelect;
+export type InsertCommissionSetting = z.infer<typeof insertCommissionSettingSchema>;
 
 export type EventRegistration = typeof eventRegistrations.$inferSelect;
 export type Prayer = typeof prayers.$inferSelect;
