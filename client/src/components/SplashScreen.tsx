@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ChevronRight, Users, Calendar, MessageCircle, ShoppingBag } from "lucide-react";
 
 interface SplashScreenProps {
-  userFullName: string;
+  userFullName?: string;
   churchName?: string;
   onContinue: () => void;
 }
@@ -17,7 +17,9 @@ export default function SplashScreen({ userFullName, churchName, onContinue }: S
     {
       icon: Users,
       title: "Welcome to Church Connect",
-      description: `Hi ${userFullName}! Connect with your church community like never before.`,
+      description: userFullName && userFullName !== "Welcome" 
+        ? `Hi ${userFullName}! Connect with your church community like never before.`
+        : `Connect with your church community like never before.`,
       color: "text-blue-600"
     },
     {

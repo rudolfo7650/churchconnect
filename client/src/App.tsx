@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { LogOut } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import Events from "@/pages/Events";
@@ -67,14 +67,33 @@ function LogoutButton() {
 }
 
 function Router() {
-  const [showSplashScreen, setShowSplashScreen] = useState(true);
+  const [showInitialSplash, setShowInitialSplash] = useState(true);
   const { data: user, isLoading, error } = useQuery<User>({
     queryKey: ['/api/auth/user'],
     retry: false,
     refetchOnWindowFocus: false
   });
 
-  // Show login screen if not authenticated or error occurred
+  // Show initial splash screen for 10 seconds
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShowInitialSplash(false);
+    }, 10000); // 10 seconds
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Show splash screen on initial load
+  if (showInitialSplash) {
+    return (
+      <SplashScreen 
+        userFullName="Welcome"
+        onContinue={() => setShowInitialSplash(false)}
+      />
+    );
+  }
+
+  // After splash screen, show login screen if not authenticated
   if (!isLoading && (!user || error)) {
     return <Login />;
   }
@@ -91,16 +110,7 @@ function Router() {
     );
   }
 
-  // Show splash screen for first-time user experience
-  if (showSplashScreen && user) {
-    return (
-      <SplashScreen 
-        userFullName={user.fullName}
-        onContinue={() => setShowSplashScreen(false)}
-      />
-    );
-  }
-
+  // Show authenticated app
   return (
     <Switch>
       <Route path="/" component={Home} />
