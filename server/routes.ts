@@ -4,6 +4,63 @@ import { storage } from "./storage";
 import { insertEventSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Registration route for new users
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const { fullName, churchId, pin } = req.body;
+
+      if (!fullName || !churchId || !pin) {
+        return res.status(400).json({ message: 'Full name, church, and PIN are required' });
+      }
+
+      if (pin.length !== 4 || !/^\d{4}$/.test(pin)) {
+        return res.status(400).json({ message: 'PIN must be exactly 4 digits' });
+      }
+
+      // Check if user already exists
+      const existingUser = await storage.getUserByFullNameAndChurch(fullName, churchId);
+      if (existingUser) {
+        return res.status(400).json({ message: 'User already exists with this name in this church' });
+      }
+
+      // Create new user
+      const newUser = await storage.upsertUser({
+        fullName,
+        churchId,
+        pin,
+        role: 'member', // New users are always members
+        isActive: true
+      });
+
+      // Set user session
+      (req as any).session.userId = newUser.id;
+      (req as any).session.churchId = newUser.churchId;
+      (req as any).session.userRole = newUser.role;
+
+      // Save session before responding
+      (req as any).session.save((err: any) => {
+        if (err) {
+          console.error('Session save error:', err);
+          return res.status(500).json({ message: 'Failed to save session' });
+        }
+
+        res.status(201).json({ 
+          user: {
+            id: newUser.id,
+            fullName: newUser.fullName,
+            email: newUser.email,
+            role: newUser.role,
+            churchId: newUser.churchId
+          },
+          message: 'Registration successful' 
+        });
+      });
+    } catch (error) {
+      console.error('Registration error:', error);
+      res.status(500).json({ message: 'Registration failed' });
+    }
+  });
+
   // Custom authentication route for demo login (full name, church, PIN)
   app.post('/api/auth/demo-login', async (req, res) => {
     try {
@@ -34,15 +91,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       (req as any).session.churchId = user.churchId;
       (req as any).session.userRole = user.role;
 
-      res.json({ 
-        user: {
-          id: user.id,
-          fullName: user.fullName,
-          email: user.email,
-          role: user.role,
-          churchId: user.churchId
-        },
-        message: 'Login successful' 
+      // Ensure session is saved before responding
+      (req as any).session.save((err: any) => {
+        if (err) {
+          console.error('Session save error:', err);
+          return res.status(500).json({ message: 'Failed to save session' });
+        }
+
+        res.json({ 
+          user: {
+            id: user.id,
+            fullName: user.fullName,
+            email: user.email,
+            role: user.role,
+            churchId: user.churchId
+          },
+          message: 'Login successful' 
+        });
       });
     } catch (error) {
       console.error('Demo login error:', error);

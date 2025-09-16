@@ -28,31 +28,59 @@ export default function Login() {
   });
 
   const handleLogin = async () => {
-    if (!isFormValid) return;
+    if (!isFormValid) {
+      return;
+    }
     
     setIsLogging(true);
     try {
-      const response = await apiRequest('POST', '/api/auth/demo-login', {
+      const response = await apiRequest('POST', '/api/auth/register', {
         fullName,
         churchId: selectedChurch,
         pin
       });
       
       toast({
-        title: "Welcome!",
-        description: "You have been logged in successfully."
+        title: "Welcome to Church Connect!",
+        description: "Your account has been created successfully."
       });
       
       // Refresh the page to show the authenticated app
       window.location.reload();
       
     } catch (error: any) {
-      console.error('Login failed:', error);
-      toast({
-        title: "Login Failed",
-        description: error.message || "Please check your credentials and try again.",
-        variant: "destructive"
-      });
+      console.error('Registration failed:', error);
+      
+      // Check if it's a "user already exists" error
+      if (error.message && error.message.includes('already exists')) {
+        // Try to log in instead
+        try {
+          const loginResponse = await apiRequest('POST', '/api/auth/demo-login', {
+            fullName,
+            churchId: selectedChurch,
+            pin
+          });
+          
+          toast({
+            title: "Welcome back!",
+            description: "You've been logged in successfully."
+          });
+          
+          window.location.reload();
+        } catch (loginError: any) {
+          toast({
+            title: "Sign Up Failed",
+            description: "This account may already exist. Please try the demo credentials below.",
+            variant: "destructive"
+          });
+        }
+      } else {
+        toast({
+          title: "Sign Up Failed",
+          description: error.message || "Please check your information and try again.",
+          variant: "destructive"
+        });
+      }
     } finally {
       setIsLogging(false);
     }
