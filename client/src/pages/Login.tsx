@@ -143,13 +143,30 @@ export default function Login() {
             {isLogging ? "Signing Up..." : "Sign Up"}
           </Button>
           
-          <div className="text-center space-y-2">
-            <p className="text-sm text-muted-foreground">
-              New to Church Connect?
-            </p>
-            <Button variant="ghost" data-testid="button-contact-admin">
-              Contact your church administrator
-            </Button>
+          <div className="text-center space-y-4">
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">
+                Demo Credentials
+              </p>
+              <div className="text-xs space-y-1 text-muted-foreground">
+                <div className="p-2 bg-muted/50 rounded-md">
+                  <div className="font-medium text-foreground mb-1">Church: Grace Community Church</div>
+                  <div>John Smith (Member) - PIN: 9999</div>
+                  <div>Mary Thompson (Member) - PIN: 7777</div>
+                  <div>Pastor Michael Johnson (Admin) - PIN: 1234</div>
+                  <div>Sarah Williams (Admin) - PIN: 5678</div>
+                </div>
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">
+                New to Church Connect?
+              </p>
+              <Button variant="ghost" data-testid="button-contact-admin">
+                Contact your church administrator
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
