@@ -22,9 +22,15 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { useQuery } from "@tanstack/react-query";
 
-// todo: remove mock functionality - replace with real user role system
-const mockUser = { role: "member" }; // Will be replaced with actual auth
+type User = {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  churchId: string;
+};
 
 const items = {
   member: [
@@ -54,7 +60,12 @@ const items = {
 };
 
 export function AppSidebar() {
-  const userRole = mockUser.role as keyof typeof items;
+  const { data: user } = useQuery<User>({
+    queryKey: ['/api/auth/user'],
+    retry: false
+  });
+  
+  const userRole = user?.role as keyof typeof items;
   const menuItems = items[userRole] || items.member;
 
   return (

@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { LiveStreamManager } from "@/components/LiveStreamManager";
 import { 
   Users, 
   Calendar, 
@@ -139,6 +140,9 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Live Stream Management */}
+      <LiveStreamManager />
 
       {/* Quick Actions */}
       <Card>

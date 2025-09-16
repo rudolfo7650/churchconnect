@@ -17,6 +17,7 @@ import Messages from "@/pages/Messages";
 import Shop from "@/pages/Shop";
 import Login from "@/pages/Login";
 import AdminDashboard from "@/pages/AdminDashboard";
+import SuperAdminDashboard from "@/pages/SuperAdminDashboard";
 import SplashScreen from "@/components/SplashScreen";
 
 type User = {
@@ -119,6 +120,9 @@ function Router() {
       <Route path="/shop" component={Shop} />
       {user?.role === "churchAdmin" && (
         <Route path="/admin" component={AdminDashboard} />
+      )}
+      {user?.role === "superAdmin" && (
+        <Route path="/super-admin" component={SuperAdminDashboard} />
       )}
       <Route component={NotFound} />
     </Switch>
