@@ -10,7 +10,8 @@ import {
   Mic,
   BarChart3,
   Shield,
-  Building
+  Building,
+  Video
 } from "lucide-react";
 import {
   Sidebar,
@@ -38,6 +39,7 @@ const items = {
     { title: "Events", url: "/events", icon: Calendar },
     { title: "Messages", url: "/messages", icon: MessageCircle },
     { title: "Prayer Requests", url: "/prayers", icon: Mic },
+    { title: "Live Streams", url: "/live-streams", icon: Video },
     { title: "Shop", url: "/shop", icon: ShoppingBag },
     { title: "Profile", url: "/profile", icon: User },
   ],

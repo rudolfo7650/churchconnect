@@ -7,6 +7,8 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "wouter";
+import logoUrl from "@assets/generated_images/Modern_church_app_logo_bd2f5717.png";
 
 type Church = {
   id: string;
@@ -17,7 +19,7 @@ export default function Login() {
   const [fullName, setFullName] = useState("");
   const [selectedChurch, setSelectedChurch] = useState("");
   const [pin, setPin] = useState("");
-  const [confirmPin, setConfirmPin] = useState("");
+  const [showForgotPin, setShowForgotPin] = useState(false);
   const [isLogging, setIsLogging] = useState(false);
   const { toast } = useToast();
   
@@ -34,72 +36,81 @@ export default function Login() {
     
     setIsLogging(true);
     try {
-      const response = await apiRequest('POST', '/api/auth/register', {
+      const response = await apiRequest('POST', '/api/auth/demo-login', {
         fullName,
         churchId: selectedChurch,
         pin
       });
       
       toast({
-        title: "Welcome to Church Connect!",
-        description: "Your account has been created successfully."
+        title: "Welcome back!",
+        description: "You've been logged in successfully."
       });
       
       // Refresh the page to show the authenticated app
       window.location.reload();
       
     } catch (error: any) {
-      console.error('Registration failed:', error);
-      
-      // Check if it's a "user already exists" error
-      if (error.message && error.message.includes('already exists')) {
-        // Try to log in instead
-        try {
-          const loginResponse = await apiRequest('POST', '/api/auth/demo-login', {
-            fullName,
-            churchId: selectedChurch,
-            pin
-          });
-          
-          toast({
-            title: "Welcome back!",
-            description: "You've been logged in successfully."
-          });
-          
-          window.location.reload();
-        } catch (loginError: any) {
-          toast({
-            title: "Sign Up Failed",
-            description: "This account may already exist. Please try the demo credentials below.",
-            variant: "destructive"
-          });
-        }
-      } else {
-        toast({
-          title: "Sign Up Failed",
-          description: error.message || "Please check your information and try again.",
-          variant: "destructive"
-        });
-      }
+      console.error('Login failed:', error);
+      toast({
+        title: "Login Failed",
+        description: error.message || "Please check your credentials and try again.",
+        variant: "destructive"
+      });
     } finally {
       setIsLogging(false);
     }
   };
 
-  const isFormValid = fullName && selectedChurch && pin.length === 4 && pin === confirmPin;
+  const handleForgotPin = async () => {
+    if (!fullName || !selectedChurch) {
+      toast({
+        title: "Missing Information",
+        description: "Please enter your full name and select your church first.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      await apiRequest('POST', '/api/auth/forgot-pin', {
+        fullName,
+        churchId: selectedChurch
+      });
+      
+      toast({
+        title: "PIN Reset Request Sent",
+        description: "Please contact your church administrator to reset your PIN."
+      });
+      
+      setShowForgotPin(false);
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to process PIN reset request.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const isFormValid = fullName && selectedChurch && pin.length === 4;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center space-y-2">
-          <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mx-auto">
-            <div className="text-2xl font-bold text-primary-foreground">CC</div>
+          <div className="w-20 h-20 mx-auto mb-4">
+            <img 
+              src={logoUrl} 
+              alt="Church Connect Logo" 
+              className="w-full h-full object-contain rounded-lg"
+            />
           </div>
           <CardTitle className="text-2xl font-display" data-testid="text-app-title">
             Church Connect
           </CardTitle>
           <p className="text-muted-foreground">
-            Sign up to connect with your church community
+            Welcome back! Please sign in to your account
           </p>
         </CardHeader>
         
@@ -133,7 +144,19 @@ export default function Login() {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="pin">Enter 4-Digit PIN</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="pin">Enter 4-Digit PIN</Label>
+                <Button 
+                  type="button" 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={() => setShowForgotPin(!showForgotPin)}
+                  data-testid="button-forgot-pin"
+                  className="text-xs p-0 h-auto"
+                >
+                  Forgot PIN?
+                </Button>
+              </div>
               <Input
                 id="pin"
                 type="password"
@@ -143,21 +166,20 @@ export default function Login() {
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
                 data-testid="input-pin"
               />
-            </div>
-            
-            <div className="space-y-2">
-              <Label htmlFor="confirmPin">Confirm 4-Digit PIN</Label>
-              <Input
-                id="confirmPin"
-                type="password"
-                placeholder="Re-enter your 4-digit PIN"
-                maxLength={4}
-                value={confirmPin}
-                onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
-                data-testid="input-confirm-pin"
-              />
-              {pin && confirmPin && pin !== confirmPin && (
-                <p className="text-sm text-destructive">PINs do not match</p>
+              {showForgotPin && (
+                <div className="p-3 bg-muted/50 rounded-md space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    Please contact your church administrator to reset your PIN.
+                  </p>
+                  <Button 
+                    size="sm" 
+                    variant="outline" 
+                    onClick={handleForgotPin}
+                    data-testid="button-request-pin-reset"
+                  >
+                    Request PIN Reset
+                  </Button>
+                </div>
               )}
             </div>
           </div>
@@ -166,9 +188,9 @@ export default function Login() {
             className="w-full"
             onClick={handleLogin}
             disabled={!isFormValid || isLogging || churchesLoading}
-            data-testid="button-signup"
+            data-testid="button-login-submit"
           >
-            {isLogging ? "Signing Up..." : "Sign Up"}
+            {isLogging ? "Signing In..." : "Sign In"}
           </Button>
           
           <div className="text-center space-y-4">
@@ -191,9 +213,11 @@ export default function Login() {
               <p className="text-sm text-muted-foreground">
                 New to Church Connect?
               </p>
-              <Button variant="ghost" data-testid="button-contact-admin">
-                Contact your church administrator
-              </Button>
+              <Link href="/signup">
+                <Button variant="ghost" data-testid="link-signup" className="w-full">
+                  Create an account
+                </Button>
+              </Link>
             </div>
           </div>
         </CardContent>

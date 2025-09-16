@@ -16,6 +16,7 @@ import Events from "@/pages/Events";
 import Messages from "@/pages/Messages";
 import Shop from "@/pages/Shop";
 import Login from "@/pages/Login";
+import Signup from "@/pages/Signup";
 import AdminDashboard from "@/pages/AdminDashboard";
 import SuperAdminDashboard from "@/pages/SuperAdminDashboard";
 import SplashScreen from "@/components/SplashScreen";
@@ -94,9 +95,15 @@ function Router() {
     );
   }
 
-  // After splash screen, show login screen if not authenticated
+  // After splash screen, show login/signup for unauthenticated users
   if (!isLoading && (!user || error)) {
-    return <Login />;
+    return (
+      <Switch>
+        <Route path="/" component={Login} />
+        <Route path="/signup" component={Signup} />
+        <Route component={Login} />
+      </Switch>
+    );
   }
 
   // Show loading screen while checking authentication
