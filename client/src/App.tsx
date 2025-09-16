@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { LogOut } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import Events from "@/pages/Events";
@@ -16,6 +17,7 @@ import Messages from "@/pages/Messages";
 import Shop from "@/pages/Shop";
 import Login from "@/pages/Login";
 import AdminDashboard from "@/pages/AdminDashboard";
+import SplashScreen from "@/components/SplashScreen";
 
 type User = {
   id: string;
@@ -65,6 +67,7 @@ function LogoutButton() {
 }
 
 function Router() {
+  const [showSplashScreen, setShowSplashScreen] = useState(true);
   const { data: user, isLoading, error } = useQuery<User>({
     queryKey: ['/api/auth/user'],
     retry: false,
@@ -85,6 +88,16 @@ function Router() {
           <p className="text-muted-foreground">Loading...</p>
         </div>
       </div>
+    );
+  }
+
+  // Show splash screen for first-time user experience
+  if (showSplashScreen && user) {
+    return (
+      <SplashScreen 
+        userFullName={user.fullName}
+        onContinue={() => setShowSplashScreen(false)}
+      />
     );
   }
 
