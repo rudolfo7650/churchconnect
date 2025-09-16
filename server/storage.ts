@@ -10,6 +10,8 @@ import {
   chatRooms,
   chatMessages,
   eventRegistrations,
+  liveStreams,
+  liveStreamViewers,
   type User,
   type UpsertUser,
   type Church,
@@ -25,7 +27,10 @@ import {
   type EventRegistration,
   type ChatRoom,
   type ChatMessage,
-  type CartItem
+  type CartItem,
+  type LiveStream,
+  type InsertLiveStream,
+  type LiveStreamViewer
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, count, sql } from "drizzle-orm";
@@ -78,6 +83,17 @@ export interface IStorage {
   getChatRoomsByChurch(churchId: string): Promise<ChatRoom[]>;
   getChatMessages(chatRoomId: string): Promise<ChatMessage[]>;
   createChatMessage(userId: string, chatRoomId: string, content: string): Promise<ChatMessage>;
+
+  // Live stream operations
+  getLiveStreamsByChurch(churchId: string): Promise<LiveStream[]>;
+  getAllLiveStreams(): Promise<LiveStream[]>;
+  getLiveStream(id: string): Promise<LiveStream | undefined>;
+  createLiveStream(liveStream: InsertLiveStream): Promise<LiveStream>;
+  updateLiveStream(id: string, updates: Partial<LiveStream>): Promise<LiveStream>;
+  deleteLiveStream(id: string): Promise<void>;
+  joinLiveStream(streamId: string, userId: string): Promise<void>;
+  leaveLiveStream(streamId: string, userId: string): Promise<void>;
+  getStreamViewerCount(streamId: string): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -316,6 +332,98 @@ export class DatabaseStorage implements IStorage {
       .values({ userId, chatRoomId, content })
       .returning();
     return message;
+  }
+
+  // Live stream operations
+  async getLiveStreamsByChurch(churchId: string): Promise<LiveStream[]> {
+    return await db
+      .select()
+      .from(liveStreams)
+      .where(and(eq(liveStreams.churchId, churchId), eq(liveStreams.isActive, true)))
+      .orderBy(desc(liveStreams.createdAt));
+  }
+
+  async getAllLiveStreams(): Promise<LiveStream[]> {
+    return await db
+      .select()
+      .from(liveStreams)
+      .where(eq(liveStreams.isActive, true))
+      .orderBy(desc(liveStreams.createdAt));
+  }
+
+  async getLiveStream(id: string): Promise<LiveStream | undefined> {
+    const [stream] = await db.select().from(liveStreams).where(eq(liveStreams.id, id));
+    return stream;
+  }
+
+  async createLiveStream(streamData: InsertLiveStream): Promise<LiveStream> {
+    const [stream] = await db.insert(liveStreams).values(streamData).returning();
+    return stream;
+  }
+
+  async updateLiveStream(id: string, updates: Partial<LiveStream>): Promise<LiveStream> {
+    const [stream] = await db
+      .update(liveStreams)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(liveStreams.id, id))
+      .returning();
+    return stream;
+  }
+
+  async deleteLiveStream(id: string): Promise<void> {
+    await db
+      .update(liveStreams)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(liveStreams.id, id));
+  }
+
+  async joinLiveStream(streamId: string, userId: string): Promise<void> {
+    await db
+      .insert(liveStreamViewers)
+      .values({ streamId, userId })
+      .onConflictDoUpdate({
+        target: [liveStreamViewers.streamId, liveStreamViewers.userId],
+        set: { joinedAt: new Date() }
+      });
+    
+    // Update viewer count
+    await db
+      .update(liveStreams)
+      .set({ 
+        viewerCount: sql`${liveStreams.viewerCount} + 1`,
+        updatedAt: new Date()
+      })
+      .where(eq(liveStreams.id, streamId));
+  }
+
+  async leaveLiveStream(streamId: string, userId: string): Promise<void> {
+    await db
+      .update(liveStreamViewers)
+      .set({ leftAt: new Date() })
+      .where(and(
+        eq(liveStreamViewers.streamId, streamId),
+        eq(liveStreamViewers.userId, userId)
+      ));
+    
+    // Update viewer count
+    await db
+      .update(liveStreams)
+      .set({ 
+        viewerCount: sql`GREATEST(${liveStreams.viewerCount} - 1, 0)`,
+        updatedAt: new Date()
+      })
+      .where(eq(liveStreams.id, streamId));
+  }
+
+  async getStreamViewerCount(streamId: string): Promise<number> {
+    const [result] = await db
+      .select({ count: count() })
+      .from(liveStreamViewers)
+      .where(and(
+        eq(liveStreamViewers.streamId, streamId),
+        sql`${liveStreamViewers.leftAt} IS NULL`
+      ));
+    return result.count;
   }
 }
 

@@ -177,6 +177,34 @@ export const chatMessages = pgTable("chat_messages", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Live streams table
+export const liveStreams = pgTable("live_streams", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  streamUrl: text("stream_url").notNull(),
+  thumbnailUrl: text("thumbnail_url"),
+  isLive: boolean("is_live").default(false),
+  scheduledAt: timestamp("scheduled_at"),
+  startedAt: timestamp("started_at"),
+  endedAt: timestamp("ended_at"),
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  createdById: varchar("created_by_id").references(() => users.id).notNull(),
+  viewerCount: integer("viewer_count").default(0),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Live stream viewers (for tracking)
+export const liveStreamViewers = pgTable("live_stream_viewers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  streamId: varchar("stream_id").references(() => liveStreams.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  joinedAt: timestamp("joined_at").defaultNow(),
+  leftAt: timestamp("left_at"),
+}, (table) => [unique().on(table.streamId, table.userId)]);
+
 // Zod schemas for validation
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -215,6 +243,13 @@ export const insertProductSchema = createInsertSchema(products).omit({
   updatedAt: true,
 });
 
+export const insertLiveStreamSchema = createInsertSchema(liveStreams).omit({
+  id: true,
+  viewerCount: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Types for TypeScript
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -235,8 +270,12 @@ export type InsertAnnouncement = z.infer<typeof insertAnnouncementSchema>;
 export type Product = typeof products.$inferSelect;
 export type InsertProduct = z.infer<typeof insertProductSchema>;
 
+export type LiveStream = typeof liveStreams.$inferSelect;
+export type InsertLiveStream = z.infer<typeof insertLiveStreamSchema>;
+
 export type EventRegistration = typeof eventRegistrations.$inferSelect;
 export type Prayer = typeof prayers.$inferSelect;
 export type CartItem = typeof cartItems.$inferSelect;
 export type ChatRoom = typeof chatRooms.$inferSelect;
 export type ChatMessage = typeof chatMessages.$inferSelect;
+export type LiveStreamViewer = typeof liveStreamViewers.$inferSelect;
