@@ -179,6 +179,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     next();
   };
 
+  // Middleware to check church admin or super admin role
+  const requireChurchAdmin = (req: any, res: any, next: any) => {
+    if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+      return res.status(403).json({ message: 'Church admin access required' });
+    }
+    next();
+  };
+
   // Events API
   app.get('/api/events', requireAuth, async (req: any, res) => {
     try {

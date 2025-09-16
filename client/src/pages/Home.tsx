@@ -1,6 +1,7 @@
 import { EventCard } from "@/components/EventCard";
 import { AnnouncementCard } from "@/components/AnnouncementCard";
 import { PrayerRequestCard } from "@/components/PrayerRequestCard";
+import { LiveStreamContainer } from "@/components/LiveStreamContainer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -123,6 +124,9 @@ export default function Home() {
           <span>View Shop</span>
         </Button>
       </div>
+
+      {/* Live Streams */}
+      <LiveStreamContainer />
 
       {/* Upcoming Events */}
       <div>
