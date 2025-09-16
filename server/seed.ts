@@ -35,7 +35,7 @@ export async function seedDatabase() {
         lastName: "Johnson",
         role: "churchAdmin" as const,
         churchId: church1.id,
-        pin: "1234",
+        pin: await bcrypt.hash("1234", 12),
         profileImageUrl: ""
       },
       {
@@ -45,7 +45,7 @@ export async function seedDatabase() {
         lastName: "Williams",
         role: "churchAdmin" as const,
         churchId: church1.id,
-        pin: "5678",
+        pin: await bcrypt.hash("5678", 12),
         profileImageUrl: ""
       },
       {
@@ -55,7 +55,7 @@ export async function seedDatabase() {
         lastName: "Smith",
         role: "member" as const,
         churchId: church1.id,
-        pin: "9999",
+        pin: await bcrypt.hash("9999", 12),
         profileImageUrl: ""
       },
       {
@@ -65,7 +65,7 @@ export async function seedDatabase() {
         lastName: "Thompson", 
         role: "member" as const,
         churchId: church1.id,
-        pin: "7777",
+        pin: await bcrypt.hash("7777", 12),
         profileImageUrl: ""
       }
     ]).returning();
@@ -222,13 +222,8 @@ export async function seedDatabase() {
   }
 }
 
-// Run seeding if called directly
-if (import.meta.main) {
-  seedDatabase().then(() => {
-    console.log("Seeding complete!");
-    process.exit(0);
-  }).catch((error) => {
-    console.error("Seeding failed:", error);
-    process.exit(1);
-  });
-}
+// Auto-run seeding when this file is imported
+seedDatabase().catch((error) => {
+  console.error("Seeding failed:", error);
+  process.exit(1);
+});

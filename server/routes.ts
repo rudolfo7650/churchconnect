@@ -19,8 +19,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: 'User not found' });
       }
 
-      // Verify PIN
-      if (user.pin !== pin) {
+      // Verify PIN using bcrypt
+      const isValidPin = await storage.verifyUserPin(user, pin);
+      if (!isValidPin) {
         return res.status(401).json({ message: 'Invalid PIN' });
       }
 
