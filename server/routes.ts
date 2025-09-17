@@ -443,6 +443,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Cart API
+  app.get('/api/cart', requireAuth, async (req: any, res) => {
+    try {
+      const cartItems = await storage.getCartItems(req.userId);
+      res.json(cartItems);
+    } catch (error) {
+      console.error('Get cart items error:', error);
+      res.status(500).json({ message: 'Failed to get cart items' });
+    }
+  });
+
+  app.post('/api/cart/add', requireAuth, async (req: any, res) => {
+    try {
+      const { productId, quantity } = req.body;
+      
+      if (!productId) {
+        return res.status(400).json({ message: 'Product ID is required' });
+      }
+
+      const quantityToAdd = parseInt(quantity) || 1;
+      if (quantityToAdd < 1) {
+        return res.status(400).json({ message: 'Quantity must be at least 1' });
+      }
+
+      // Verify product exists and is active
+      const product = await storage.getProduct(productId);
+      if (!product || !product.isActive) {
+        return res.status(404).json({ message: 'Product not found or inactive' });
+      }
+
+      // Verify product belongs to user's church for security
+      if (product.churchId !== req.churchId) {
+        return res.status(403).json({ message: 'Cannot add products from other churches' });
+      }
+
+      const cartItem = await storage.addToCart(req.userId, productId, quantityToAdd);
+      res.status(201).json(cartItem);
+    } catch (error) {
+      console.error('Add to cart error:', error);
+      res.status(500).json({ message: 'Failed to add item to cart' });
+    }
+  });
+
+  app.delete('/api/cart/:productId', requireAuth, async (req: any, res) => {
+    try {
+      const { productId } = req.params;
+      
+      if (!productId) {
+        return res.status(400).json({ message: 'Product ID is required' });
+      }
+
+      await storage.removeFromCart(req.userId, productId);
+      res.json({ message: 'Item removed from cart' });
+    } catch (error) {
+      console.error('Remove from cart error:', error);
+      res.status(500).json({ message: 'Failed to remove item from cart' });
+    }
+  });
+
   // Chat Rooms API
   app.get('/api/chat-rooms', requireAuth, async (req: any, res) => {
     try {
@@ -701,9 +760,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Stripe webhook handler for payment confirmations
+  // PRODUCTION SECURITY: Store processed webhook event IDs for idempotency
+  const processedWebhookEvents = new Map<string, Date>();
+  
+  // Clean up old processed events every hour (24 hour retention)
+  setInterval(() => {
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    for (const [eventId, processedAt] of processedWebhookEvents.entries()) {
+      if (processedAt < oneDayAgo) {
+        processedWebhookEvents.delete(eventId);
+      }
+    }
+  }, 60 * 60 * 1000); // Run every hour
+
+  // CRITICAL PRODUCTION WEBHOOK: Secure Stripe webhook handler with idempotent processing
   app.post('/api/stripe/webhook', async (req, res) => {
+    // SECURITY: Only accept POST requests - reject all other methods
+    if (req.method !== 'POST') {
+      return res.status(405).json({ message: 'Method not allowed. Only POST requests accepted.' });
+    }
+
     if (!stripe) {
+      console.error('Stripe webhook called but Stripe not configured');
       return res.status(500).json({ message: 'Stripe not configured' });
     }
 
@@ -718,15 +796,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     let stripeEvent: any;
 
     try {
-      // Verify webhook signature
+      // SECURITY: Verify webhook signature to ensure request is from Stripe
       stripeEvent = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);
     } catch (err: any) {
       console.error('Webhook signature verification failed:', err.message);
       return res.status(400).json({ message: 'Webhook signature verification failed' });
     }
 
+    // PRODUCTION SECURITY: Implement idempotent processing to prevent duplicate handling
+    const eventId = stripeEvent.id;
+    if (processedWebhookEvents.has(eventId)) {
+      console.log(`Webhook event ${eventId} already processed. Skipping duplicate.`);
+      return res.json({ received: true, status: 'already_processed' });
+    }
+
     try {
-      // Handle the event
+      // PRODUCTION: Handle multiple critical Stripe event types
       switch (stripeEvent.type) {
         case 'checkout.session.completed': {
           const session = stripeEvent.data.object;
@@ -736,20 +821,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const userId = session.metadata?.userId;
           
           if (!eventId || !userId) {
-            console.error('Missing eventId or userId in webhook metadata:', session.metadata);
+            console.error('Missing eventId or userId in checkout session metadata:', session.metadata);
             return res.status(400).json({ message: 'Invalid session metadata' });
           }
 
-          console.log(`Payment completed for event ${eventId} by user ${userId}`);
+          console.log(`Checkout session completed for event ${eventId} by user ${userId}`);
 
           // Confirm payment and increment ticket count atomically
           try {
             await storage.confirmEventPayment(eventId, userId, session.payment_intent as string);
             console.log(`Registration confirmed and ticket count updated for event ${eventId}`);
           } catch (error: any) {
-            console.error('Error confirming payment:', error.message);
+            console.error('Error confirming checkout payment:', error.message);
             // Don't return error to Stripe - we want to acknowledge receipt
-            // Log for manual investigation if needed
+            // But mark for manual investigation
+          }
+          
+          break;
+        }
+
+        case 'payment_intent.succeeded': {
+          const paymentIntent = stripeEvent.data.object;
+          
+          // Extract metadata from payment intent
+          const eventId = paymentIntent.metadata?.eventId;
+          const userId = paymentIntent.metadata?.userId;
+          
+          if (!eventId || !userId) {
+            console.log(`Payment intent succeeded but missing metadata: ${paymentIntent.id}`);
+            break; // Not an event payment, skip silently
+          }
+
+          console.log(`Payment intent succeeded for event ${eventId} by user ${userId}`);
+
+          // Confirm payment and increment ticket count atomically
+          try {
+            await storage.confirmEventPayment(eventId, userId, paymentIntent.id);
+            console.log(`Registration confirmed via payment intent for event ${eventId}`);
+          } catch (error: any) {
+            console.error('Error confirming payment intent:', error.message);
+            // Don't return error to Stripe - we want to acknowledge receipt
           }
           
           break;
@@ -758,7 +869,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         case 'checkout.session.expired': {
           const session = stripeEvent.data.object;
           console.log(`Checkout session expired: ${session.id}`);
-          // Optionally clean up any temporary reservations here
+          // Future: Could clean up any temporary reservations here
+          break;
+        }
+
+        case 'payment_intent.payment_failed': {
+          const paymentIntent = stripeEvent.data.object;
+          console.log(`Payment failed for intent: ${paymentIntent.id}`);
+          // Future: Could notify user of payment failure
           break;
         }
         
@@ -766,8 +884,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`Unhandled Stripe webhook event type: ${stripeEvent.type}`);
       }
 
+      // CRITICAL: Mark event as processed for idempotency
+      processedWebhookEvents.set(eventId, new Date());
+
       // Return 200 to acknowledge receipt of the event
-      res.json({ received: true });
+      res.json({ received: true, eventId, eventType: stripeEvent.type });
     } catch (error: any) {
       console.error('Webhook handler error:', error);
       res.status(500).json({ message: 'Webhook handler error' });

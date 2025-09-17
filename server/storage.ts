@@ -203,22 +203,23 @@ export class DatabaseStorage implements IStorage {
 
   async registerForEventWithPayment(eventId: string, userId: string, paymentIntentId?: string, amountPaid?: number): Promise<EventRegistration> {
     return await db.transaction(async (tx) => {
-      // First, get the event and check capacity
-      const [event] = await tx.select().from(events).where(eq(events.id, eventId));
+      // First, get the event with row-level locking to prevent concurrent modifications
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .for('update');
+      
       if (!event) {
         throw new Error('Event not found');
       }
 
-      // Check if tickets are available
-      if (event.ticketsAvailable !== null && (event.ticketsSold || 0) >= event.ticketsAvailable) {
-        throw new Error('Event is sold out');
-      }
-
-      // Check if user is already registered
+      // Check if user is already registered (with lock to prevent duplicates)
       const [existing] = await tx
         .select()
         .from(eventRegistrations)
-        .where(and(eq(eventRegistrations.eventId, eventId), eq(eventRegistrations.userId, userId)));
+        .where(and(eq(eventRegistrations.eventId, eventId), eq(eventRegistrations.userId, userId)))
+        .for('update');
       
       if (existing) {
         throw new Error('User already registered for this event');
@@ -242,13 +243,24 @@ export class DatabaseStorage implements IStorage {
       // Only increment tickets sold for completed registrations (free events)
       // For paid events, increment only happens after payment confirmation
       if (paymentStatus === 'completed') {
-        await tx
+        // Use atomic update with capacity check to prevent overselling
+        const updateResult = await tx
           .update(events)
           .set({ 
             ticketsSold: sql`${events.ticketsSold} + 1`,
             updatedAt: new Date()
           })
-          .where(eq(events.id, eventId));
+          .where(and(
+            eq(events.id, eventId),
+            // Ensure we don't oversell by checking capacity during increment
+            sql`(tickets_available IS NULL OR tickets_sold < tickets_available)`
+          ))
+          .returning();
+
+        if (updateResult.length === 0) {
+          // This means the capacity check failed
+          throw new Error('Event is sold out');
+        }
       }
 
       return registration;
@@ -272,22 +284,34 @@ export class DatabaseStorage implements IStorage {
   // Confirm payment and atomically increment ticket count
   async confirmEventPayment(eventId: string, userId: string, paymentIntentId?: string): Promise<EventRegistration> {
     return await db.transaction(async (tx) => {
-      // Find the registration
+      // Find the registration with row-level locking to prevent concurrent updates
       const [registration] = await tx
         .select()
         .from(eventRegistrations)
         .where(and(
           eq(eventRegistrations.eventId, eventId),
           eq(eventRegistrations.userId, userId)
-        ));
+        ))
+        .for('update');
 
       if (!registration) {
         throw new Error('Registration not found');
       }
 
       if (registration.paymentStatus === 'completed') {
-        // Already confirmed, return existing registration
+        // Already confirmed, return existing registration (idempotent operation)
         return registration;
+      }
+
+      // Lock the event row to prevent concurrent ticket count modifications
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .for('update');
+
+      if (!event) {
+        throw new Error('Event not found');
       }
 
       // Update registration status to completed

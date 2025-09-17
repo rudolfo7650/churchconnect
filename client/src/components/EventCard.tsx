@@ -48,7 +48,7 @@ export function EventCard({
   // For free events - direct registration
   const freeRegisterMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest(`/api/events/${id}/register`, 'POST');
+      return await apiRequest('POST', `/api/events/${id}/register`);
     },
     onSuccess: () => {
       toast({
@@ -69,7 +69,7 @@ export function EventCard({
   // For paid events - create checkout session and redirect
   const paidRegisterMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest(`/api/events/${id}/create-checkout`, 'POST', {
+      return await apiRequest('POST', `/api/events/${id}/create-checkout`, {
         successUrl: `${window.location.origin}/events?success=true&eventId=${id}`,
         cancelUrl: `${window.location.origin}/events?canceled=true&eventId=${id}`
       });
