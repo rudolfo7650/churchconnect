@@ -10,6 +10,9 @@ import "./seed"; // Initialize database with demo users
 
 const app = express();
 
+// SECURITY: Enable trust proxy for accurate rate limiting in Replit environment
+app.set('trust proxy', 1);
+
 // SECURITY: Add security headers with Helmet
 app.use(helmet({
   contentSecurityPolicy: {
