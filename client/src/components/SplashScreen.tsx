@@ -67,11 +67,12 @@ export default function SplashScreen({ userFullName, churchName, onContinue }: S
         <CardContent className="p-8">
           {/* Church Logo/Icon */}
           <div className="text-center mb-8">
-            <div className="w-20 h-20 mx-auto mb-4">
+            <div className="w-20 h-20 mx-auto mb-4 bg-white dark:bg-white rounded-lg p-2 shadow-sm border border-border">
               <img 
                 src={logoUrl} 
                 alt="Church Connect Logo" 
-                className="w-full h-full object-contain rounded-lg"
+                className="w-full h-full object-contain rounded-md"
+                data-testid="img-logo-splash"
               />
             </div>
             {churchName && (

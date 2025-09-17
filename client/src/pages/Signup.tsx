@@ -79,11 +79,12 @@ export default function Signup() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center space-y-2">
-          <div className="w-20 h-20 mx-auto mb-4">
+          <div className="w-20 h-20 mx-auto mb-4 bg-white dark:bg-white rounded-lg p-2 shadow-sm border border-border">
             <img 
               src={logoUrl} 
               alt="Church Connect Logo" 
-              className="w-full h-full object-contain rounded-lg"
+              className="w-full h-full object-contain rounded-md"
+              data-testid="img-logo-signup"
             />
           </div>
           <CardTitle className="text-2xl font-display" data-testid="text-app-title">
