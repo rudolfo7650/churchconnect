@@ -68,15 +68,11 @@ function LogoutButton() {
   );
 }
 
-function Router() {
-  const [showInitialSplash, setShowInitialSplash] = useState(true);
-  const { data: user, isLoading, error } = useQuery<User>({
-    queryKey: ['/api/auth/user'],
-    retry: false,
-    refetchOnWindowFocus: false
-  });
 
-  // Show initial splash screen for 10 seconds only if user is not authenticated
+function UnauthenticatedRouter() {
+  const [showInitialSplash, setShowInitialSplash] = useState(true);
+
+  // Show initial splash screen for 10 seconds
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowInitialSplash(false);
@@ -85,15 +81,8 @@ function Router() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Hide splash screen immediately if user is authenticated
-  useEffect(() => {
-    if (user && !error) {
-      setShowInitialSplash(false);
-    }
-  }, [user, error]);
-
-  // Show splash screen on initial load (only for unauthenticated users)
-  if (showInitialSplash && (!user || isLoading)) {
+  // Show splash screen on initial load
+  if (showInitialSplash) {
     return (
       <SplashScreen 
         userFullName="Welcome"
@@ -102,30 +91,23 @@ function Router() {
     );
   }
 
-  // After splash screen, show login/signup for unauthenticated users
-  if (!isLoading && (!user || error)) {
-    return (
-      <Switch>
-        <Route path="/" component={Login} />
-        <Route path="/signup" component={Signup} />
-        <Route component={Login} />
-      </Switch>
-    );
-  }
+  // Show login/signup after splash screen
+  return (
+    <Switch>
+      <Route path="/" component={Login} />
+      <Route path="/signup" component={Signup} />
+      <Route component={Login} />
+    </Switch>
+  );
+}
 
-  // Show loading screen while checking authentication
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    );
-  }
+function AuthenticatedRouter() {
+  const { data: user } = useQuery<User>({
+    queryKey: ['/api/auth/user'],
+    retry: false,
+    refetchOnWindowFocus: false
+  });
 
-  // Show authenticated app
   return (
     <Switch>
       <Route path="/" component={Home} />
@@ -143,32 +125,54 @@ function Router() {
   );
 }
 
-export default function App() {
+function AppContent() {
+  const { data: user, isLoading, error } = useQuery<User>({
+    queryKey: ['/api/auth/user'],
+    retry: false,
+    refetchOnWindowFocus: false
+  });
+
   const style = {
     "--sidebar-width": "20rem",
     "--sidebar-width-icon": "4rem",
   };
 
+  // Show layout without sidebar for unauthenticated users or while loading
+  if (isLoading || !user || error) {
+    return (
+      <div className="min-h-screen">
+        <UnauthenticatedRouter />
+      </div>
+    );
+  }
+
+  // Show layout with sidebar for authenticated users
+  return (
+    <SidebarProvider style={style as CSSProperties}>
+      <div className="flex h-screen w-full">
+        <AppSidebar />
+        <div className="flex flex-col flex-1">
+          <header className="flex items-center justify-between p-2 border-b bg-background">
+            <SidebarTrigger data-testid="button-sidebar-toggle" />
+            <div className="flex items-center gap-2">
+              <LogoutButton />
+              <ThemeToggle />
+            </div>
+          </header>
+          <main className="flex-1 overflow-auto">
+            <AuthenticatedRouter />
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
+  );
+}
+
+export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <SidebarProvider style={style as CSSProperties}>
-          <div className="flex h-screen w-full">
-            <AppSidebar />
-            <div className="flex flex-col flex-1">
-              <header className="flex items-center justify-between p-2 border-b bg-background">
-                <SidebarTrigger data-testid="button-sidebar-toggle" />
-                <div className="flex items-center gap-2">
-                  <LogoutButton />
-                  <ThemeToggle />
-                </div>
-              </header>
-              <main className="flex-1 overflow-auto">
-                <Router />
-              </main>
-            </div>
-          </div>
-        </SidebarProvider>
+        <AppContent />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
