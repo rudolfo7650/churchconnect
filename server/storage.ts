@@ -524,7 +524,18 @@ export class DatabaseStorage implements IStorage {
 
   // Cart operations
   async getCartItems(userId: string): Promise<CartItem[]> {
-    return await db.select().from(cartItems).where(eq(cartItems.userId, userId));
+    return await db
+      .select({
+        id: cartItems.id,
+        userId: cartItems.userId,
+        productId: cartItems.productId,
+        quantity: cartItems.quantity,
+        addedAt: cartItems.addedAt,
+        product: products
+      })
+      .from(cartItems)
+      .leftJoin(products, eq(cartItems.productId, products.id))
+      .where(eq(cartItems.userId, userId));
   }
 
   async addToCart(userId: string, productId: string, quantity = 1): Promise<CartItem> {

@@ -3,6 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ShoppingCart } from "lucide-react";
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface ProductCardProps {
   id: string;
@@ -33,14 +36,31 @@ export function ProductCard({
   inStock,
   isDigital = false
 }: ProductCardProps) {
-  const [isAdding, setIsAdding] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
-  const handleAddToCart = async () => {
-    setIsAdding(true);
-    console.log(`Adding product ${id} to cart`);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 500));
-    setIsAdding(false);
+  const addToCartMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', '/api/cart/add', { productId: id, quantity: 1 });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cart'] });
+      toast({
+        title: "Added to Cart",
+        description: `${name} has been added to your cart.`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to add item to cart",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAddToCart = () => {
+    addToCartMutation.mutate();
   };
 
   return (
@@ -77,16 +97,16 @@ export function ProductCard({
         
         <div className="flex items-center justify-between">
           <div className="text-2xl font-bold text-primary" data-testid={`text-price-${id}`}>
-            ${price.toFixed(2)}
+            ${typeof price === 'number' ? price.toFixed(2) : parseFloat(price || '0').toFixed(2)}
           </div>
           
           <Button
             onClick={handleAddToCart}
-            disabled={!inStock || isAdding}
+            disabled={!inStock || addToCartMutation.isPending}
             data-testid={`button-add-cart-${id}`}
           >
             <ShoppingCart className="w-4 h-4 mr-2" />
-            {isAdding ? "Adding..." : "Add to Cart"}
+            {addToCartMutation.isPending ? "Adding..." : "Add to Cart"}
           </Button>
         </div>
       </CardContent>

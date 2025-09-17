@@ -5,65 +5,25 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ShoppingCart, Search, ShoppingBag } from "lucide-react";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 export default function Shop() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [cartItems, setCartItems] = useState(3); // todo: remove mock functionality
-  
-  // todo: remove mock functionality - replace with real API data
-  const mockProducts = [
-    {
-      id: "1",
-      name: "Daily Devotional Book",
-      description: "A year-long journey through daily scripture readings and reflections.",
-      price: 19.99,
-      category: "books" as const,
-      inStock: true,
-      imageUrl: ""
-    },
-    {
-      id: "2",
-      name: "Worship Music CD",
-      description: "Collection of our favorite worship songs recorded by our church choir.",
-      price: 15.99,
-      category: "music" as const,
-      inStock: true
-    },
-    {
-      id: "3",
-      name: "Church Connect T-Shirt",
-      description: "Comfortable cotton t-shirt with our church logo. Available in multiple sizes.",
-      price: 24.99,
-      category: "apparel" as const,
-      inStock: false
-    },
-    {
-      id: "4",
-      name: "Prayer Journal",
-      description: "Beautiful leather-bound journal for recording your prayers and reflections.",
-      price: 29.99,
-      category: "accessories" as const,
-      inStock: true
-    },
-    {
-      id: "5",
-      name: "Sermon Series Download",
-      description: "Complete audio series on 'Walking in Faith' - 8 powerful messages.",
-      price: 12.99,
-      category: "digital" as const,
-      inStock: true,
-      isDigital: true
-    },
-    {
-      id: "6",
-      name: "Study Bible",
-      description: "NIV Study Bible with extensive notes and cross-references.",
-      price: 45.99,
-      category: "books" as const,
-      inStock: true
-    }
-  ];
+
+  // Fetch real products and cart data from API
+  const { data: products = [], isLoading: productsLoading } = useQuery<any[]>({
+    queryKey: ['/api/products'],
+    select: (data) => data || []
+  });
+
+  const { data: cartData = [], isLoading: cartLoading } = useQuery<any[]>({
+    queryKey: ['/api/cart'],
+    select: (data) => data || []
+  });
+
+  const cartItemCount = cartData.length;
 
   const categories = [
     { value: "all", label: "All Items" },
@@ -74,7 +34,7 @@ export default function Shop() {
     { value: "digital", label: "Digital" }
   ];
 
-  const filteredProducts = mockProducts.filter(product => {
+  const filteredProducts = products.filter((product: any) => {
     const matchesSearch = product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          product.description.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesCategory = selectedCategory === "all" || product.category === selectedCategory;
@@ -93,10 +53,41 @@ export default function Shop() {
             Books, music, and resources to support your faith journey
           </p>
         </div>
-        <Button data-testid="button-view-cart">
-          <ShoppingCart className="w-4 h-4 mr-2" />
-          Cart ({cartItems})
-        </Button>
+        <Sheet>
+          <SheetTrigger asChild>
+            <Button data-testid="button-view-cart">
+              <ShoppingCart className="w-4 h-4 mr-2" />
+              Cart ({cartItemCount})
+            </Button>
+          </SheetTrigger>
+          <SheetContent>
+            <SheetHeader>
+              <SheetTitle>Your Cart</SheetTitle>
+            </SheetHeader>
+            <div className="mt-6 space-y-4">
+              {cartLoading ? (
+                <div>Loading cart...</div>
+              ) : cartData.length === 0 ? (
+                <div className="text-center py-8">
+                  <ShoppingCart className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+                  <p className="text-muted-foreground">Your cart is empty</p>
+                </div>
+              ) : (
+                cartData.map((item: any) => (
+                  <div key={item.id} className="flex items-center justify-between border-b pb-4" data-testid={`cart-item-${item.productId}`}>
+                    <div>
+                      <h4 className="font-medium">{item.product?.name || 'Product'}</h4>
+                      <p className="text-sm text-muted-foreground">Quantity: {item.quantity}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium">${((item.product?.price || 0) * item.quantity).toFixed(2)}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </SheetContent>
+        </Sheet>
       </div>
 
       {/* Search and Filters */}
