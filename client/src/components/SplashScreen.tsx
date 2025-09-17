@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ChevronRight, Users, Calendar, MessageCircle, ShoppingBag } from "lucide-react";
+import logoUrl from "@assets/churchconnect-logo_1758098485595.png";
 
 interface SplashScreenProps {
   userFullName?: string;
@@ -66,8 +67,12 @@ export default function SplashScreen({ userFullName, churchName, onContinue }: S
         <CardContent className="p-8">
           {/* Church Logo/Icon */}
           <div className="text-center mb-8">
-            <div className="w-20 h-20 bg-primary rounded-full flex items-center justify-center mx-auto mb-4">
-              <div className="text-3xl font-bold text-primary-foreground">CC</div>
+            <div className="w-20 h-20 mx-auto mb-4">
+              <img 
+                src={logoUrl} 
+                alt="Church Connect Logo" 
+                className="w-full h-full object-contain rounded-lg"
+              />
             </div>
             {churchName && (
               <p className="text-sm text-muted-foreground">{churchName}</p>

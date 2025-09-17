@@ -8,7 +8,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "wouter";
-import logoUrl from "@assets/generated_images/Modern_church_app_logo_bd2f5717.png";
+import logoUrl from "@assets/churchconnect-logo_1758098485595.png";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type Church = {
