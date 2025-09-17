@@ -178,26 +178,26 @@ export default function Home() {
       </Card>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-view-events" asChild>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm bg-gradient-to-br from-blue-500 to-blue-600 text-white border-blue-500 hover:from-blue-600 hover:to-blue-700" data-testid="button-view-events" asChild>
           <Link href="/events">
             <Calendar className="w-5 h-5 md:w-6 md:h-6" />
             <span>View Events</span>
           </Link>
         </Button>
-        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-join-chat" asChild>
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm bg-gradient-to-br from-green-500 to-green-600 text-white border-green-500 hover:from-green-600 hover:to-green-700" data-testid="button-join-chat" asChild>
           <Link href="/messages">
             <MessageCircle className="w-5 h-5 md:w-6 md:h-6" />
             <span>Join Chat</span>
           </Link>
         </Button>
-        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-prayer-request" asChild>
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm bg-gradient-to-br from-purple-500 to-purple-600 text-white border-purple-500 hover:from-purple-600 hover:to-purple-700" data-testid="button-prayer-request" asChild>
           <Link href="/prayers">
             <Plus className="w-5 h-5 md:w-6 md:h-6" />
             <span>Create Prayer</span>
           </Link>
         </Button>
-        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-view-shop" asChild>
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm bg-gradient-to-br from-orange-500 to-orange-600 text-white border-orange-500 hover:from-orange-600 hover:to-orange-700" data-testid="button-view-shop" asChild>
           <Link href="/shop">
             <Users className="w-5 h-5 md:w-6 md:h-6" />
             <span>View Shop</span>
