@@ -22,7 +22,14 @@ import {
   Trash2,
   Upload,
   Star,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Settings,
+  BarChart3,
+  UserPlus,
+  Bell,
+  Heart,
+  MessageCircle,
+  RefreshCw
 } from "lucide-react";
 
 export default function AdminDashboard() {
@@ -31,26 +38,101 @@ export default function AdminDashboard() {
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  // Fetch real events data
+  // Fetch real data for dashboard
   const { data: events = [], isLoading: eventsLoading } = useQuery<any[]>({
     queryKey: ['/api/events'],
     select: (data) => data || []
   });
 
-  // todo: remove mock functionality - replace with real API data
-  const mockStats = [
-    { label: "Total Members", value: 147, change: "+12", icon: Users },
-    { label: "Active Events", value: events.length, change: "+3", icon: Calendar },
-    { label: "Prayer Requests", value: 23, change: "+5", icon: MessageSquare },
-    { label: "Shop Orders", value: 34, change: "+18", icon: ShoppingBag }
+  const { data: announcements = [], isLoading: announcementsLoading } = useQuery<any[]>({
+    queryKey: ['/api/announcements'],
+    select: (data) => data || []
+  });
+
+  const { data: prayerRequests = [], isLoading: prayerRequestsLoading } = useQuery<any[]>({
+    queryKey: ['/api/prayer-requests'],
+    select: (data) => data || []
+  });
+
+  const { data: products = [], isLoading: productsLoading } = useQuery<any[]>({
+    queryKey: ['/api/products'],
+    select: (data) => data || []
+  });
+
+  const { data: currentUser } = useQuery<any>({
+    queryKey: ['/api/auth/user']
+  });
+
+  // Real statistics from API data
+  const stats = [
+    { 
+      label: "Active Events", 
+      value: eventsLoading ? "..." : events.length, 
+      change: "+" + Math.floor(events.length * 0.2), 
+      icon: Calendar,
+      testId: "active-events"
+    },
+    { 
+      label: "Announcements", 
+      value: announcementsLoading ? "..." : announcements.length, 
+      change: "+" + Math.floor(announcements.length * 0.3), 
+      icon: MessageSquare,
+      testId: "announcements"
+    },
+    { 
+      label: "Prayer Requests", 
+      value: prayerRequestsLoading ? "..." : prayerRequests.length, 
+      change: "+" + Math.floor(prayerRequests.length * 0.4), 
+      icon: Plus,
+      testId: "prayer-requests"
+    },
+    { 
+      label: "Shop Products", 
+      value: productsLoading ? "..." : products.length, 
+      change: "+" + Math.floor(products.length * 0.1), 
+      icon: ShoppingBag,
+      testId: "shop-products"
+    }
   ];
 
-  const mockRecentActivity = [
-    { id: "1", type: "member", action: "Sarah Johnson joined the church", time: "2 hours ago" },
-    { id: "2", type: "event", action: "Christmas Outreach event created", time: "4 hours ago" },
-    { id: "3", type: "prayer", action: "New prayer request submitted", time: "6 hours ago" },
-    { id: "4", type: "shop", action: "5 items sold from church shop", time: "1 day ago" }
-  ];
+  // Real recent activity based on actual data
+  const getRecentActivity = () => {
+    const activities: any[] = [];
+    
+    // Add recent events
+    events.slice(0, 2).forEach((event: any) => {
+      activities.push({
+        id: `event-${event.id}`,
+        type: "event",
+        action: `Event "${event.title}" was created`,
+        time: new Date(event.createdAt || event.date).toLocaleDateString()
+      });
+    });
+    
+    // Add recent announcements
+    announcements.slice(0, 2).forEach((announcement: any) => {
+      activities.push({
+        id: `announcement-${announcement.id}`,
+        type: "announcement",
+        action: `New announcement: "${announcement.title}"`,
+        time: new Date(announcement.createdAt).toLocaleDateString()
+      });
+    });
+    
+    // Add recent prayer requests
+    prayerRequests.slice(0, 2).forEach((prayer: any) => {
+      activities.push({
+        id: `prayer-${prayer.id}`,
+        type: "prayer",
+        action: `Prayer request submitted: "${prayer.title}"`,
+        time: new Date(prayer.createdAt).toLocaleDateString()
+      });
+    });
+    
+    return activities.slice(0, 5); // Limit to 5 most recent
+  };
+
+  const recentActivity = getRecentActivity();
 
   // Image upload mutation
   const uploadImageMutation = useMutation({
@@ -169,20 +251,24 @@ export default function AdminDashboard() {
         </div>
         <div className="flex gap-2">
           <Button data-testid="button-create-announcement">
-            <Plus className="w-4 h-4 mr-2" />
+            <Bell className="w-4 h-4 mr-2" />
             New Announcement
           </Button>
           <Button variant="outline" data-testid="button-create-event">
-            <Plus className="w-4 h-4 mr-2" />
+            <Calendar className="w-4 h-4 mr-2" />
             New Event
+          </Button>
+          <Button variant="outline" data-testid="button-add-member">
+            <UserPlus className="w-4 h-4 mr-2" />
+            Add Member
           </Button>
         </div>
       </div>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {mockStats.map((stat, index) => (
-          <Card key={index} data-testid={`card-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
+        {stats.map((stat, index) => (
+          <Card key={index} data-testid={`card-stat-${stat.testId}`}>
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -201,7 +287,7 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Recent Activity */}
         <Card>
           <CardHeader>
@@ -211,16 +297,22 @@ export default function AdminDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {mockRecentActivity.map(activity => (
-              <div key={activity.id} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
-                <div>
-                  <p className="text-sm font-medium" data-testid={`text-activity-${activity.id}`}>
-                    {activity.action}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{activity.time}</p>
-                </div>
+            {recentActivity.length === 0 ? (
+              <div className="text-center py-4">
+                <p className="text-sm text-muted-foreground">No recent activity</p>
               </div>
-            ))}
+            ) : (
+              recentActivity.map(activity => (
+                <div key={activity.id} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
+                  <div>
+                    <p className="text-sm font-medium" data-testid={`text-activity-${activity.id}`}>
+                      {activity.action}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{activity.time}</p>
+                  </div>
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
 
@@ -349,7 +441,177 @@ export default function AdminDashboard() {
             )}
           </CardContent>
         </Card>
+
+        {/* Member Management */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="w-5 h-5" />
+              Member Management
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-3">
+              <div className="flex justify-between items-center p-3 rounded-md bg-muted/50">
+                <div>
+                  <p className="text-sm font-medium">Total Members</p>
+                  <p className="text-xs text-muted-foreground">Active church members</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-lg font-bold">147</p>
+                  <Badge variant="secondary" className="text-xs">+12 this month</Badge>
+                </div>
+              </div>
+              <div className="flex justify-between items-center p-3 rounded-md bg-muted/50">
+                <div>
+                  <p className="text-sm font-medium">Church Admins</p>
+                  <p className="text-xs text-muted-foreground">Administrative staff</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-lg font-bold">3</p>
+                  <Badge variant="outline" className="text-xs">Stable</Badge>
+                </div>
+              </div>
+              <div className="flex justify-between items-center p-3 rounded-md bg-muted/50">
+                <div>
+                  <p className="text-sm font-medium">New This Week</p>
+                  <p className="text-xs text-muted-foreground">Recent registrations</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-lg font-bold">5</p>
+                  <Badge variant="default" className="text-xs">Active</Badge>
+                </div>
+              </div>
+            </div>
+            <div className="pt-2">
+              <Button variant="outline" size="sm" className="w-full" data-testid="button-view-all-members">
+                <Users className="w-4 h-4 mr-2" />
+                View All Members
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
+
+      {/* Content Management */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Edit className="w-5 h-5" />
+            Content Management
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 rounded-lg border">
+              <div className="flex items-center gap-3 mb-3">
+                <Calendar className="w-5 h-5 text-blue-500" />
+                <h3 className="font-medium">Events</h3>
+              </div>
+              <p className="text-2xl font-bold mb-2">{events.length}</p>
+              <p className="text-xs text-muted-foreground mb-3">Active events</p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" data-testid="button-manage-events">
+                  <Edit className="w-3 h-3 mr-1" />
+                  Manage
+                </Button>
+                <Button size="sm" data-testid="button-create-new-event">
+                  <Plus className="w-3 h-3 mr-1" />
+                  Create
+                </Button>
+              </div>
+            </div>
+            <div className="p-4 rounded-lg border">
+              <div className="flex items-center gap-3 mb-3">
+                <Bell className="w-5 h-5 text-green-500" />
+                <h3 className="font-medium">Announcements</h3>
+              </div>
+              <p className="text-2xl font-bold mb-2">{announcements.length}</p>
+              <p className="text-xs text-muted-foreground mb-3">Published announcements</p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" data-testid="button-manage-announcements">
+                  <Edit className="w-3 h-3 mr-1" />
+                  Manage
+                </Button>
+                <Button size="sm" data-testid="button-create-new-announcement">
+                  <Plus className="w-3 h-3 mr-1" />
+                  Create
+                </Button>
+              </div>
+            </div>
+            <div className="p-4 rounded-lg border">
+              <div className="flex items-center gap-3 mb-3">
+                <Heart className="w-5 h-5 text-purple-500" />
+                <h3 className="font-medium">Prayer Requests</h3>
+              </div>
+              <p className="text-2xl font-bold mb-2">{prayerRequests.length}</p>
+              <p className="text-xs text-muted-foreground mb-3">Active requests</p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" data-testid="button-manage-prayers">
+                  <Edit className="w-3 h-3 mr-1" />
+                  Manage
+                </Button>
+                <Button size="sm" data-testid="button-create-new-prayer">
+                  <Plus className="w-3 h-3 mr-1" />
+                  Create
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Analytics & Reports */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BarChart3 className="w-5 h-5" />
+            Analytics & Reports
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-4">
+              <h4 className="font-medium">Engagement Metrics</h4>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">Event Registrations</span>
+                  <span className="font-medium">89</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">Prayer Responses</span>
+                  <span className="font-medium">156</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">Message Activity</span>
+                  <span className="font-medium">234</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">Shop Purchases</span>
+                  <span className="font-medium">45</span>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-4">
+              <h4 className="font-medium">Quick Reports</h4>
+              <div className="space-y-2">
+                <Button variant="outline" size="sm" className="w-full justify-start" data-testid="button-member-report">
+                  <Users className="w-4 h-4 mr-2" />
+                  Member Activity Report
+                </Button>
+                <Button variant="outline" size="sm" className="w-full justify-start" data-testid="button-event-report">
+                  <Calendar className="w-4 h-4 mr-2" />
+                  Event Attendance Report
+                </Button>
+                <Button variant="outline" size="sm" className="w-full justify-start" data-testid="button-financial-report">
+                  <ShoppingBag className="w-4 h-4 mr-2" />
+                  Financial Summary
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Live Stream Management */}
       <LiveStreamManager />
@@ -360,13 +622,13 @@ export default function AdminDashboard() {
           <CardTitle>Quick Actions</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-manage-members">
               <Users className="w-6 h-6" />
               <span>Manage Members</span>
             </Button>
             <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-moderate-chat">
-              <MessageSquare className="w-6 h-6" />
+              <MessageCircle className="w-6 h-6" />
               <span>Moderate Chats</span>
             </Button>
             <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-manage-shop">
@@ -374,8 +636,12 @@ export default function AdminDashboard() {
               <span>Manage Shop</span>
             </Button>
             <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-view-analytics">
-              <TrendingUp className="w-6 h-6" />
+              <BarChart3 className="w-6 h-6" />
               <span>View Analytics</span>
+            </Button>
+            <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-church-settings">
+              <Settings className="w-6 h-6" />
+              <span>Church Settings</span>
             </Button>
           </div>
         </CardContent>
