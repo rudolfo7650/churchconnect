@@ -2,6 +2,10 @@ import { Calendar, Clock, MapPin, Users } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 
 interface EventCardProps {
   id: string;
@@ -37,11 +41,72 @@ export function EventCard({
   imageUrl,
   category
 }: EventCardProps) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  
+  // For free events - direct registration
+  const freeRegisterMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest(`/api/events/${id}/register`, 'POST');
+    },
+    onSuccess: () => {
+      toast({
+        title: "Registration successful!",
+        description: `You have been registered for ${title}`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/events'] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Registration failed",
+        description: error.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // For paid events - create checkout session and redirect
+  const paidRegisterMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest(`/api/events/${id}/create-checkout`, 'POST', {
+        successUrl: `${window.location.origin}/events?success=true&eventId=${id}`,
+        cancelUrl: `${window.location.origin}/events?canceled=true&eventId=${id}`
+      });
+    },
+    onSuccess: (data: any) => {
+      if (data.checkoutUrl) {
+        // Redirect to Stripe Checkout
+        window.location.href = data.checkoutUrl;
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to create checkout session",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Registration failed",
+        description: error.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+
   const handleRegister = () => {
-    console.log(`Registering for event ${id}`);
+    if (ticketPrice !== null && ticketPrice !== undefined && ticketPrice > 0) {
+      // Paid event - redirect to Stripe Checkout
+      paidRegisterMutation.mutate();
+    } else {
+      // Free event - direct registration
+      freeRegisterMutation.mutate();
+    }
   };
 
-  const isFullyBooked = maxAttendees && attendees >= maxAttendees;
+  const isFullyBooked = Boolean(maxAttendees && attendees >= maxAttendees);
 
   return (
     <Card className="hover-elevate" data-testid={`card-event-${id}`}>
@@ -99,10 +164,13 @@ export function EventCard({
         <Button 
           className="w-full" 
           onClick={handleRegister}
-          disabled={isFullyBooked}
+          disabled={isFullyBooked || freeRegisterMutation.isPending || paidRegisterMutation.isPending || isProcessingPayment}
           data-testid={`button-register-${id}`}
         >
-          {isFullyBooked ? "Fully Booked" : ticketPrice ? `Register - $${ticketPrice}` : "Register"}
+          {isFullyBooked ? "Fully Booked" : 
+           isProcessingPayment ? "Processing Payment..." :
+           freeRegisterMutation.isPending || paidRegisterMutation.isPending ? "Registering..." :
+           ticketPrice ? `Register - $${ticketPrice}` : "Register"}
         </Button>
       </CardContent>
     </Card>

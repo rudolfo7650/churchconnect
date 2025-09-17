@@ -3,62 +3,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Search, Filter, Plus } from "lucide-react";
+import { Calendar, Search, Filter, Plus, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { Event } from "@shared/schema";
 
 export default function Events() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   
-  // todo: remove mock functionality - replace with real API data
-  const mockEvents = [
-    {
-      id: "1",
-      title: "Sunday Service", 
-      date: "Dec 17, 2024",
-      time: "10:00 AM - 11:30 AM",
-      location: "Main Sanctuary",
-      description: "Join us for worship and fellowship in our weekly Sunday service with communion.",
-      attendees: 145,
-      maxAttendees: 200,
-      category: "service" as const,
-      imageUrl: ""
-    },
-    {
-      id: "2",
-      title: "Christmas Outreach",
-      date: "Dec 20, 2024", 
-      time: "9:00 AM - 3:00 PM",
-      location: "Community Center",
-      description: "Help distribute gifts and meals to families in need this Christmas season.",
-      attendees: 32,
-      maxAttendees: 50,
-      category: "outreach" as const
-    },
-    {
-      id: "3",
-      title: "Youth Group Meeting",
-      date: "Dec 18, 2024",
-      time: "7:00 PM - 8:30 PM", 
-      location: "Youth Room",
-      description: "Weekly youth group meeting with games, discussion, and prayer.",
-      attendees: 24,
-      maxAttendees: 40,
-      category: "social" as const
-    },
-    {
-      id: "4",
-      title: "Bible Study Workshop",
-      date: "Dec 19, 2024",
-      time: "6:30 PM - 8:00 PM",
-      location: "Conference Room A",
-      description: "Deep dive into the Book of James with Pastor Michael. Workbooks provided.",
-      attendees: 18,
-      maxAttendees: 25,
-      category: "education" as const,
-      ticketPrice: 15
-    }
-  ];
+  // Fetch events from API
+  const { data: events = [], isLoading, error } = useQuery<Event[]>({
+    queryKey: ['/api/events'],
+    select: (data) => data || []
+  });
 
   const categories = [
     { value: "all", label: "All Events" },
@@ -68,9 +26,9 @@ export default function Events() {
     { value: "education", label: "Education" }
   ];
 
-  const filteredEvents = mockEvents.filter(event => {
+  const filteredEvents = events.filter((event: Event) => {
     const matchesSearch = event.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         event.description.toLowerCase().includes(searchTerm.toLowerCase());
+                         (event.description?.toLowerCase().includes(searchTerm.toLowerCase()) || false);
     const matchesCategory = selectedCategory === "all" || event.category === selectedCategory;
     return matchesSearch && matchesCategory;
   });
@@ -125,13 +83,53 @@ export default function Events() {
       </Card>
 
       {/* Events Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredEvents.map(event => (
-          <EventCard key={event.id} {...event} />
-        ))}
-      </div>
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="w-8 h-8 animate-spin" />
+          <span className="ml-2">Loading events...</span>
+        </div>
+      ) : error ? (
+        <Card>
+          <CardContent className="p-12 text-center">
+            <Calendar className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Error loading events</h3>
+            <p className="text-muted-foreground">
+              Failed to load events. Please try again later.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredEvents.map((event: Event) => (
+            <EventCard 
+              key={event.id} 
+              id={event.id}
+              title={event.title}
+              date={new Date(event.date).toLocaleDateString('en-US', { 
+                year: 'numeric', 
+                month: 'short', 
+                day: 'numeric' 
+              })}
+              time={`${new Date(event.startTime).toLocaleTimeString('en-US', { 
+                hour: 'numeric', 
+                minute: '2-digit' 
+              })}${event.endTime ? ` - ${new Date(event.endTime).toLocaleTimeString('en-US', { 
+                hour: 'numeric', 
+                minute: '2-digit' 
+              })}` : ''}`}
+              location={event.location}
+              description={event.description || ''}
+              attendees={event.ticketsSold || 0}
+              maxAttendees={event.maxAttendees || undefined}
+              ticketPrice={event.ticketPrice ? parseFloat(event.ticketPrice) : undefined}
+              imageUrl={event.imageUrl || undefined}
+              category={event.category}
+            />
+          ))}
+        </div>
+      )}
 
-      {filteredEvents.length === 0 && (
+      {!isLoading && !error && filteredEvents.length === 0 && (
         <Card>
           <CardContent className="p-12 text-center">
             <Calendar className="w-16 h-16 mx-auto text-muted-foreground mb-4" />

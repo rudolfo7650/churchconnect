@@ -2,6 +2,15 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertEventSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
+import Stripe from "stripe";
+
+// Initialize Stripe (only if secret key is available)
+let stripe: Stripe | null = null;
+if (process.env.STRIPE_SECRET_KEY) {
+  stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
+    apiVersion: "2023-10-16" as any,
+  });
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Registration route for new users
@@ -213,21 +222,134 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // SECURE EVENT REGISTRATION - FREE EVENTS ONLY
+  // This route is locked to free events only for security
   app.post('/api/events/:eventId/register', requireAuth, async (req: any, res) => {
     try {
       const { eventId } = req.params;
       
-      // Check if already registered
-      const existing = await storage.getUserEventRegistration(eventId, req.userId);
-      if (existing) {
-        return res.status(400).json({ message: 'Already registered for this event' });
+      // Get event details to check if payment is required
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ message: 'Event not found' });
       }
 
-      const registration = await storage.registerForEvent(eventId, req.userId);
-      res.status(201).json(registration);
-    } catch (error) {
-      console.error('Event registration error:', error);
+      if (!event.isActive) {
+        return res.status(410).json({ message: 'Event is no longer active' });
+      }
+
+      // SECURITY: REJECT ALL PAID EVENTS - must use checkout flow
+      if (event.requiresPayment) {
+        return res.status(400).json({ 
+          message: 'Paid events must use checkout flow. Use /api/events/:id/create-checkout instead.',
+          requiresCheckout: true
+        });
+      }
+
+      // Only handle FREE events from this point forward
+      console.log(`Processing free event registration for event ${eventId} by user ${req.userId}`);
+
+      // Register for FREE event using enhanced method with capacity checking
+      const registration = await storage.registerForEventWithPayment(
+        eventId, 
+        req.userId, 
+        undefined, // No payment intent for free events
+        undefined  // No amount paid for free events
+      );
+
+      res.status(201).json({ registration });
+    } catch (error: any) {
+      console.error('Free event registration error:', error);
+      
+      // Handle specific error cases
+      if (error.message === 'Event not found') {
+        return res.status(404).json({ message: 'Event not found' });
+      }
+      if (error.message === 'Event is sold out') {
+        return res.status(410).json({ message: 'Event is sold out' });
+      }
+      if (error.message === 'User already registered for this event') {
+        return res.status(409).json({ message: 'Already registered for this event' });
+      }
+      
       res.status(500).json({ message: 'Failed to register for event' });
+    }
+  });
+
+  // Create Stripe Checkout session for paid event registration
+  app.post('/api/events/:eventId/create-checkout', requireAuth, async (req: any, res) => {
+    try {
+      const { eventId } = req.params;
+      const { successUrl, cancelUrl } = req.body;
+      
+      if (!successUrl || !cancelUrl) {
+        return res.status(400).json({ message: 'Success and cancel URLs are required' });
+      }
+      
+      // Get event details
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ message: 'Event not found' });
+      }
+
+      if (!event.isActive) {
+        return res.status(410).json({ message: 'Event is no longer active' });
+      }
+
+      if (!event.requiresPayment || !event.ticketPrice) {
+        return res.status(400).json({ message: 'This event does not require payment' });
+      }
+
+      // Check if Stripe is configured
+      if (!stripe) {
+        return res.status(500).json({ message: 'Payment processing not configured. Please contact administrator.' });
+      }
+
+      // Check if tickets are still available (without holding/reserving yet)
+      if (event.ticketsAvailable !== null && (event.ticketsSold || 0) >= event.ticketsAvailable) {
+        return res.status(410).json({ message: 'Event is sold out' });
+      }
+
+      // Check if user is already registered
+      const existingRegistration = await storage.getUserEventRegistration(eventId, req.userId);
+      if (existingRegistration) {
+        return res.status(409).json({ message: 'Already registered for this event' });
+      }
+
+      // Create Stripe Checkout Session
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ['card'],
+        mode: 'payment',
+        line_items: [{
+          price_data: {
+            currency: 'usd',
+            product_data: {
+              name: event.title,
+              description: event.description,
+              images: event.imageUrl ? [event.imageUrl] : undefined,
+            },
+            unit_amount: Math.round(parseFloat(event.ticketPrice) * 100), // Convert to cents
+          },
+          quantity: 1,
+        }],
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        metadata: {
+          eventId: eventId,
+          userId: req.userId,
+          eventTitle: event.title,
+        },
+        expires_at: Math.floor(Date.now() / 1000) + (15 * 60), // 15 minutes expiration
+      });
+
+      res.json({
+        checkoutUrl: session.url,
+        sessionId: session.id
+      });
+
+    } catch (error: any) {
+      console.error('Create checkout session error:', error);
+      res.status(500).json({ message: 'Failed to create checkout session' });
     }
   });
 
@@ -492,6 +614,163 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Toggle live stream error:', error);
       res.status(500).json({ message: 'Failed to toggle live stream' });
+    }
+  });
+
+  // Payment confirmation route
+  app.post('/api/events/:eventId/confirm-payment', requireAuth, async (req: any, res) => {
+    try {
+      const { eventId } = req.params;
+      const { paymentIntentId } = req.body;
+
+      if (!paymentIntentId) {
+        return res.status(400).json({ message: 'Payment intent ID is required' });
+      }
+
+      if (!stripe) {
+        return res.status(500).json({ message: 'Payment processing not configured' });
+      }
+
+      // Get the payment intent from Stripe to verify payment status
+      const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+      
+      if (paymentIntent.status !== 'succeeded') {
+        return res.status(400).json({ message: 'Payment has not been completed' });
+      }
+
+      // Find the registration and update payment status
+      const registration = await storage.getUserEventRegistration(eventId, req.userId);
+      if (!registration) {
+        return res.status(404).json({ message: 'Registration not found' });
+      }
+
+      if (registration.stripePaymentIntentId !== paymentIntentId) {
+        return res.status(400).json({ message: 'Payment intent does not match registration' });
+      }
+
+      // Update registration with completed payment
+      const updatedRegistration = await storage.updateEventRegistrationPayment(
+        registration.id,
+        paymentIntentId,
+        'completed',
+        paymentIntent.amount / 100 // Convert back from cents
+      );
+
+      res.json({ 
+        message: 'Payment confirmed successfully',
+        registration: updatedRegistration 
+      });
+    } catch (error) {
+      console.error('Payment confirmation error:', error);
+      res.status(500).json({ message: 'Failed to confirm payment' });
+    }
+  });
+
+  // Create payment intent route (for frontend checkout flow)
+  app.post('/api/create-payment-intent', requireAuth, async (req: any, res) => {
+    try {
+      const { eventId } = req.body;
+      
+      if (!stripe) {
+        return res.status(500).json({ message: 'Payment processing not configured' });
+      }
+
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ message: 'Event not found' });
+      }
+
+      if (!event.requiresPayment || !event.ticketPrice) {
+        return res.status(400).json({ message: 'Event does not require payment' });
+      }
+
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: Math.round(parseFloat(event.ticketPrice) * 100), // Convert to cents
+        currency: "usd",
+        metadata: {
+          eventId: eventId,
+          userId: req.userId,
+          eventTitle: event.title
+        }
+      });
+
+      res.json({ clientSecret: paymentIntent.client_secret });
+    } catch (error: any) {
+      console.error('Create payment intent error:', error);
+      res.status(500).json({ message: 'Error creating payment intent: ' + error.message });
+    }
+  });
+
+  // Stripe webhook handler for payment confirmations
+  app.post('/api/stripe/webhook', async (req, res) => {
+    if (!stripe) {
+      return res.status(500).json({ message: 'Stripe not configured' });
+    }
+
+    const sig = req.headers['stripe-signature'];
+    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+    if (!sig || !endpointSecret) {
+      console.error('Missing stripe signature or webhook secret');
+      return res.status(400).json({ message: 'Invalid webhook signature' });
+    }
+
+    let stripeEvent: any;
+
+    try {
+      // Verify webhook signature
+      stripeEvent = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);
+    } catch (err: any) {
+      console.error('Webhook signature verification failed:', err.message);
+      return res.status(400).json({ message: 'Webhook signature verification failed' });
+    }
+
+    try {
+      // Handle the event
+      switch (stripeEvent.type) {
+        case 'checkout.session.completed': {
+          const session = stripeEvent.data.object;
+          
+          // Extract metadata from the session
+          const eventId = session.metadata?.eventId;
+          const userId = session.metadata?.userId;
+          
+          if (!eventId || !userId) {
+            console.error('Missing eventId or userId in webhook metadata:', session.metadata);
+            return res.status(400).json({ message: 'Invalid session metadata' });
+          }
+
+          console.log(`Payment completed for event ${eventId} by user ${userId}`);
+
+          // Confirm payment and increment ticket count atomically
+          try {
+            await storage.confirmEventPayment(eventId, userId, session.payment_intent as string);
+            console.log(`Registration confirmed and ticket count updated for event ${eventId}`);
+          } catch (error: any) {
+            console.error('Error confirming payment:', error.message);
+            // Don't return error to Stripe - we want to acknowledge receipt
+            // Log for manual investigation if needed
+          }
+          
+          break;
+        }
+        
+        case 'checkout.session.expired': {
+          const session = stripeEvent.data.object;
+          console.log(`Checkout session expired: ${session.id}`);
+          // Optionally clean up any temporary reservations here
+          break;
+        }
+        
+        default:
+          console.log(`Unhandled Stripe webhook event type: ${stripeEvent.type}`);
+      }
+
+      // Return 200 to acknowledge receipt of the event
+      res.json({ received: true });
+    } catch (error: any) {
+      console.error('Webhook handler error:', error);
+      res.status(500).json({ message: 'Webhook handler error' });
     }
   });
 

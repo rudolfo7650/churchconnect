@@ -56,8 +56,11 @@ export interface IStorage {
   getEvent(id: string): Promise<Event | undefined>;
   createEvent(event: InsertEvent): Promise<Event>;
   registerForEvent(eventId: string, userId: string): Promise<EventRegistration>;
+  registerForEventWithPayment(eventId: string, userId: string, paymentIntentId?: string, amountPaid?: number): Promise<EventRegistration>;
   getEventRegistrations(eventId: string): Promise<number>;
   getUserEventRegistration(eventId: string, userId: string): Promise<EventRegistration | undefined>;
+  updateEventRegistrationPayment(registrationId: string, paymentIntentId: string, paymentStatus: 'pending' | 'completed' | 'failed', amountPaid?: number): Promise<EventRegistration>;
+  confirmEventPayment(eventId: string, userId: string, paymentIntentId?: string): Promise<EventRegistration>;
 
   // Prayer request operations
   getPrayerRequestsByChurch(churchId: string): Promise<PrayerRequest[]>;
@@ -196,6 +199,128 @@ export class DatabaseStorage implements IStorage {
       .values({ eventId, userId })
       .returning();
     return registration;
+  }
+
+  async registerForEventWithPayment(eventId: string, userId: string, paymentIntentId?: string, amountPaid?: number): Promise<EventRegistration> {
+    return await db.transaction(async (tx) => {
+      // First, get the event and check capacity
+      const [event] = await tx.select().from(events).where(eq(events.id, eventId));
+      if (!event) {
+        throw new Error('Event not found');
+      }
+
+      // Check if tickets are available
+      if (event.ticketsAvailable !== null && (event.ticketsSold || 0) >= event.ticketsAvailable) {
+        throw new Error('Event is sold out');
+      }
+
+      // Check if user is already registered
+      const [existing] = await tx
+        .select()
+        .from(eventRegistrations)
+        .where(and(eq(eventRegistrations.eventId, eventId), eq(eventRegistrations.userId, userId)));
+      
+      if (existing) {
+        throw new Error('User already registered for this event');
+      }
+
+      // Determine payment status - only 'completed' for free events
+      const paymentStatus = event.requiresPayment ? 'pending' : 'completed';
+
+      // Create registration
+      const [registration] = await tx
+        .insert(eventRegistrations)
+        .values({ 
+          eventId, 
+          userId,
+          paymentStatus,
+          stripePaymentIntentId: paymentIntentId,
+          amountPaid: amountPaid ? amountPaid.toString() : event.ticketPrice
+        })
+        .returning();
+
+      // Only increment tickets sold for completed registrations (free events)
+      // For paid events, increment only happens after payment confirmation
+      if (paymentStatus === 'completed') {
+        await tx
+          .update(events)
+          .set({ 
+            ticketsSold: sql`${events.ticketsSold} + 1`,
+            updatedAt: new Date()
+          })
+          .where(eq(events.id, eventId));
+      }
+
+      return registration;
+    });
+  }
+
+  async updateEventRegistrationPayment(registrationId: string, paymentIntentId: string, paymentStatus: 'pending' | 'completed' | 'failed', amountPaid?: number): Promise<EventRegistration> {
+    const [registration] = await db
+      .update(eventRegistrations)
+      .set({ 
+        stripePaymentIntentId: paymentIntentId,
+        paymentStatus,
+        amountPaid: amountPaid?.toString()
+      })
+      .where(eq(eventRegistrations.id, registrationId))
+      .returning();
+    
+    return registration;
+  }
+
+  // Confirm payment and atomically increment ticket count
+  async confirmEventPayment(eventId: string, userId: string, paymentIntentId?: string): Promise<EventRegistration> {
+    return await db.transaction(async (tx) => {
+      // Find the registration
+      const [registration] = await tx
+        .select()
+        .from(eventRegistrations)
+        .where(and(
+          eq(eventRegistrations.eventId, eventId),
+          eq(eventRegistrations.userId, userId)
+        ));
+
+      if (!registration) {
+        throw new Error('Registration not found');
+      }
+
+      if (registration.paymentStatus === 'completed') {
+        // Already confirmed, return existing registration
+        return registration;
+      }
+
+      // Update registration status to completed
+      const [updatedRegistration] = await tx
+        .update(eventRegistrations)
+        .set({ 
+          paymentStatus: 'completed',
+          stripePaymentIntentId: paymentIntentId || registration.stripePaymentIntentId
+        })
+        .where(eq(eventRegistrations.id, registration.id))
+        .returning();
+
+      // Atomically increment tickets sold with capacity check
+      const updateResult = await tx
+        .update(events)
+        .set({ 
+          ticketsSold: sql`${events.ticketsSold} + 1`,
+          updatedAt: new Date()
+        })
+        .where(and(
+          eq(events.id, eventId),
+          // Ensure we don't oversell by checking capacity during increment
+          sql`(tickets_available IS NULL OR tickets_sold < tickets_available)`
+        ))
+        .returning();
+
+      if (updateResult.length === 0) {
+        // This means the capacity check failed
+        throw new Error('Event is sold out');
+      }
+
+      return updatedRegistration;
+    });
   }
 
   async getEventRegistrations(eventId: string): Promise<number> {
