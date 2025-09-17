@@ -460,15 +460,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/prayer-requests', requireAuth, async (req: any, res) => {
     try {
-      const prayerData = insertPrayerRequestSchema.parse(req.body);
-      const prayer = await storage.createPrayerRequest({
-        ...prayerData,
+      // Defense-in-depth: verify auth worked
+      if (!req.userId || !req.churchId) {
+        console.error('Prayer request auth issue - missing userId or churchId');
+        return res.status(401).json({ message: 'Authentication required' });
+      }
+
+      // Add userId and churchId from session, then validate complete data
+      const dataToValidate = {
+        ...req.body,
         userId: req.userId,
         churchId: req.churchId
+      };
+      
+      console.log('Prayer request data to validate:', { 
+        ...dataToValidate, 
+        userId: '[hidden]', 
+        churchId: '[hidden]' 
       });
+
+      // Use safeParse for better error handling
+      const validation = insertPrayerRequestSchema.safeParse(dataToValidate);
+      if (!validation.success) {
+        console.error('Prayer request validation error:', validation.error.issues);
+        return res.status(400).json({ 
+          message: 'Invalid prayer request data', 
+          errors: validation.error.issues 
+        });
+      }
+
+      const prayer = await storage.createPrayerRequest(validation.data);
       res.status(201).json(prayer);
-    } catch (error) {
-      console.error('Create prayer request error:', error);
+    } catch (error: any) {
+      console.error('Create prayer request error:', {
+        name: error.name,
+        message: error.message,
+        code: error.code
+      });
+      
+      // Handle database constraint errors
+      if (error.code === '23503') { // Foreign key violation
+        return res.status(400).json({ message: 'Invalid user or church reference' });
+      }
+      
       res.status(500).json({ message: 'Failed to create prayer request' });
     }
   });

@@ -1,8 +1,11 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Heart, Clock } from "lucide-react";
+import { Heart, Clock, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface PrayerRequestCardProps {
   id: string;
@@ -37,12 +40,35 @@ export function PrayerRequestCard({
 }: PrayerRequestCardProps) {
   const [hasPrayed, setHasPrayed] = useState(userHasPrayed);
   const [prayers, setPrayers] = useState(prayerCount);
+  const { toast } = useToast();
 
-  const handlePray = () => {
-    if (!hasPrayed) {
+  // Prayer mutation
+  const prayMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', `/api/prayer-requests/${id}/pray`, {});
+    },
+    onSuccess: () => {
       setHasPrayed(true);
       setPrayers(prev => prev + 1);
-      console.log(`Prayed for request ${id}`);
+      // Invalidate prayer requests to refresh the list
+      queryClient.invalidateQueries({ queryKey: ['/api/prayer-requests'] });
+      toast({
+        title: "Prayer recorded",
+        description: "Your prayer has been added. Thank you for praying!"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to record prayer. Please try again.",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const handlePray = () => {
+    if (!hasPrayed && !prayMutation.isPending) {
+      prayMutation.mutate();
     }
   };
 
@@ -83,11 +109,15 @@ export function PrayerRequestCard({
             variant={hasPrayed ? "secondary" : "default"}
             size="sm"
             onClick={handlePray}
-            disabled={hasPrayed}
+            disabled={hasPrayed || prayMutation.isPending}
             data-testid={`button-pray-${id}`}
           >
-            <Heart className={`w-4 h-4 mr-1 ${hasPrayed ? "fill-current" : ""}`} />
-            {hasPrayed ? "Prayed" : "Pray"}
+            {prayMutation.isPending ? (
+              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+            ) : (
+              <Heart className={`w-4 h-4 mr-1 ${hasPrayed ? "fill-current" : ""}`} />
+            )}
+            {prayMutation.isPending ? "Praying..." : hasPrayed ? "Prayed" : "Pray"}
           </Button>
         </div>
       </CardContent>
