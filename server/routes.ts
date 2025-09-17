@@ -1192,6 +1192,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all churches for super admin (includes inactive)
+  app.get('/api/super-admin/churches', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const churches = await storage.getAllChurchesAdmin(true);
+      res.json(churches);
+    } catch (error) {
+      console.error('Get all churches admin error:', error);
+      res.status(500).json({ message: 'Failed to get all churches' });
+    }
+  });
+
   // Cross-church analytics by church
   app.get('/api/super-admin/churches/:churchId/analytics', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {

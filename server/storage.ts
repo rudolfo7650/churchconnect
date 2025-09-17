@@ -51,6 +51,7 @@ export interface IStorage {
 
   // Church operations
   getAllChurches(): Promise<Church[]>;
+  getAllChurchesAdmin(includeInactive: boolean): Promise<Church[]>;
   getChurch(id: string): Promise<Church | undefined>;
   createChurch(church: InsertChurch): Promise<Church>;
   updateChurchStatus(churchId: string, isActive: boolean): Promise<Church | undefined>;
@@ -196,6 +197,14 @@ export class DatabaseStorage implements IStorage {
   // Church operations
   async getAllChurches(): Promise<Church[]> {
     return await db.select().from(churches).where(eq(churches.isActive, true));
+  }
+
+  async getAllChurchesAdmin(includeInactive: boolean): Promise<Church[]> {
+    if (includeInactive) {
+      return await db.select().from(churches).orderBy(desc(churches.createdAt));
+    } else {
+      return await db.select().from(churches).where(eq(churches.isActive, true)).orderBy(desc(churches.createdAt));
+    }
   }
 
   async getChurch(id: string): Promise<Church | undefined> {

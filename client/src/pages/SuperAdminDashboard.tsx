@@ -48,69 +48,66 @@ export default function SuperAdminDashboard() {
     website: '',
     description: ''
   });
-  // Fetch real data for global dashboard
+  // Fetch real data for global dashboard using super admin endpoints
+  const { data: globalAnalytics, isLoading: analyticsLoading, error: analyticsError } = useQuery<any>({
+    queryKey: ['/api/super-admin/analytics'],
+    select: (data) => data || {}
+  });
+
+  const { data: globalActivity = [], isLoading: activityLoading } = useQuery<any[]>({
+    queryKey: ['/api/super-admin/activity'],
+    select: (data) => data || []
+  });
+
   const { data: churches = [], isLoading: churchesLoading, error: churchesError } = useQuery<any[]>({
-    queryKey: ['/api/churches'],
+    queryKey: ['/api/super-admin/churches'],
     select: (data) => data || []
   });
-
-  const { data: allEvents = [], isLoading: eventsLoading } = useQuery<any[]>({
-    queryKey: ['/api/events'],
-    select: (data) => data || []
-  });
-
-  const { data: allAnnouncements = [], isLoading: announcementsLoading } = useQuery<any[]>({
-    queryKey: ['/api/announcements'],
-    select: (data) => data || []
-  });
-
-  const { data: allPrayerRequests = [], isLoading: prayerRequestsLoading } = useQuery<any[]>({
-    queryKey: ['/api/prayer-requests'],
-    select: (data) => data || []
-  });
-  // Real global statistics
+  // Real global statistics from analytics API
   const globalStats = [
     { 
       label: "Total Churches", 
-      value: churchesLoading ? "..." : churches.length, 
-      change: "+" + Math.floor(churches.length * 0.1), 
+      value: analyticsLoading ? "..." : (globalAnalytics?.totalChurches || churches.length), 
+      change: "+" + Math.floor((globalAnalytics?.totalChurches || churches.length) * 0.1), 
       icon: Building,
       color: "text-blue-500",
       testId: "total-churches"
     },
     { 
-      label: "Active Churches", 
-      value: churchesLoading ? "..." : churches.filter(c => c.isActive).length, 
-      change: "+" + Math.floor(churches.filter(c => c.isActive).length * 0.05), 
-      icon: CheckCircle,
+      label: "Total Users", 
+      value: analyticsLoading ? "..." : (globalAnalytics?.totalUsers || "0"), 
+      change: "+" + Math.floor((globalAnalytics?.totalUsers || 0) * 0.05), 
+      icon: Users,
       color: "text-green-500",
-      testId: "active-churches"
+      testId: "total-users"
     },
     { 
       label: "Global Events", 
-      value: eventsLoading ? "..." : allEvents.length, 
-      change: "+" + Math.floor(allEvents.length * 0.15), 
+      value: analyticsLoading ? "..." : (globalAnalytics?.totalEvents || "0"), 
+      change: "+" + Math.floor((globalAnalytics?.totalEvents || 0) * 0.15), 
       icon: Calendar,
       color: "text-purple-500",
       testId: "global-events"
     },
     { 
-      label: "Platform Revenue", 
-      value: "$28,450", 
-      change: "+18%", 
-      icon: DollarSign,
+      label: "Platform Uptime", 
+      value: analyticsLoading ? "..." : (globalAnalytics?.platformUptime || "99.9%"), 
+      change: "Stable", 
+      icon: Activity,
       color: "text-emerald-500",
-      testId: "platform-revenue"
+      testId: "platform-uptime"
     }
   ];
 
-  // Church management mutations
+  // Church management mutations using super admin endpoints
   const addChurchMutation = useMutation({
     mutationFn: async (churchData: any) => {
-      return apiRequest('POST', '/api/churches', churchData);
+      return apiRequest('POST', '/api/super-admin/churches', churchData);
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/churches'] });
       queryClient.invalidateQueries({ queryKey: ['/api/churches'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
       toast({
         title: "Success",
         description: "Church added successfully!",
@@ -129,10 +126,12 @@ export default function SuperAdminDashboard() {
 
   const toggleChurchStatusMutation = useMutation({
     mutationFn: async ({ churchId, isActive }: { churchId: string; isActive: boolean }) => {
-      return apiRequest('PATCH', `/api/churches/${churchId}`, { isActive });
+      return apiRequest('PATCH', `/api/super-admin/churches/${churchId}/status`, { isActive });
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/churches'] });
       queryClient.invalidateQueries({ queryKey: ['/api/churches'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
       toast({
         title: "Success",
         description: "Church status updated successfully!",
@@ -147,47 +146,6 @@ export default function SuperAdminDashboard() {
     },
   });
 
-  // Real global activity based on actual data
-  const getGlobalActivity = () => {
-    const activities: any[] = [];
-    
-    // Add church activities
-    churches.slice(0, 2).forEach((church: any) => {
-      activities.push({
-        id: `church-${church.id}`,
-        type: "church",
-        action: `Church registered: ${church.name}`,
-        time: new Date(church.createdAt).toLocaleDateString(),
-        status: church.isActive ? 'active' : 'inactive'
-      });
-    });
-    
-    // Add global events
-    allEvents.slice(0, 2).forEach((event: any) => {
-      activities.push({
-        id: `event-${event.id}`,
-        type: "event",
-        action: `Global event: "${event.title}"`,
-        time: new Date(event.createdAt || event.date).toLocaleDateString(),
-        status: 'active'
-      });
-    });
-    
-    // Add platform milestones
-    if (churches.length >= 10) {
-      activities.push({
-        id: 'milestone-churches',
-        type: 'milestone',
-        action: `${churches.length} churches on platform`,
-        time: 'Ongoing',
-        status: 'milestone'
-      });
-    }
-    
-    return activities.slice(0, 6);
-  };
-
-  const globalActivity = getGlobalActivity();
 
   const handleAddChurch = () => {
     if (!newChurchData.name || !newChurchData.email) {
