@@ -45,12 +45,12 @@ const items = {
   ],
   churchAdmin: [
     { title: "Dashboard", url: "/admin", icon: BarChart3 },
-    { title: "Events", url: "/admin/events", icon: Calendar },
-    { title: "Announcements", url: "/admin/announcements", icon: FileText },
-    { title: "Prayer Requests", url: "/admin/prayers", icon: Mic },
-    { title: "Members", url: "/admin/members", icon: Users },
-    { title: "Shop", url: "/admin/shop", icon: ShoppingBag },
-    { title: "Settings", url: "/admin/settings", icon: Settings },
+    { title: "Events", url: "/admin", icon: Calendar },
+    { title: "Announcements", url: "/admin", icon: FileText },
+    { title: "Prayer Requests", url: "/admin", icon: Mic },
+    { title: "Members", url: "/admin", icon: Users },
+    { title: "Shop", url: "/admin", icon: ShoppingBag },
+    { title: "Settings", url: "/admin", icon: Settings },
   ],
   superAdmin: [
     { title: "Super Dashboard", url: "/super-admin", icon: Shield },
