@@ -1068,6 +1068,142 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Middleware to check super admin role
+  const requireSuperAdmin = (req: any, res: any, next: any) => {
+    if (req.userRole !== 'superAdmin') {
+      return res.status(403).json({ message: 'Super admin access required' });
+    }
+    next();
+  };
+
+  // === SUPER ADMIN ENDPOINTS ===
+
+  // Global user management - get all users across all churches
+  app.get('/api/super-admin/users', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const users = await storage.getAllUsers();
+      res.json(users);
+    } catch (error) {
+      console.error('Get all users error:', error);
+      res.status(500).json({ message: 'Failed to get users' });
+    }
+  });
+
+  // Update user role (super admin only)
+  app.patch('/api/super-admin/users/:userId/role', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const { role } = req.body;
+
+      if (!['member', 'churchAdmin', 'superAdmin'].includes(role)) {
+        return res.status(400).json({ message: 'Invalid role' });
+      }
+
+      const updatedUser = await storage.updateUserRole(userId, role);
+      if (!updatedUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      res.json(updatedUser);
+    } catch (error) {
+      console.error('Update user role error:', error);
+      res.status(500).json({ message: 'Failed to update user role' });
+    }
+  });
+
+  // Toggle user active status
+  app.patch('/api/super-admin/users/:userId/status', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const { isActive } = req.body;
+
+      const updatedUser = await storage.updateUserStatus(userId, isActive);
+      if (!updatedUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      res.json(updatedUser);
+    } catch (error) {
+      console.error('Update user status error:', error);
+      res.status(500).json({ message: 'Failed to update user status' });
+    }
+  });
+
+  // Add new church (super admin only)
+  app.post('/api/super-admin/churches', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { name, location, description } = req.body;
+
+      if (!name || !location) {
+        return res.status(400).json({ message: 'Church name and location are required' });
+      }
+
+      const newChurch = await storage.createChurch({
+        name,
+        location,
+        description: description || '',
+        isActive: true
+      });
+
+      res.status(201).json(newChurch);
+    } catch (error) {
+      console.error('Create church error:', error);
+      res.status(500).json({ message: 'Failed to create church' });
+    }
+  });
+
+  // Toggle church active status
+  app.patch('/api/super-admin/churches/:churchId/status', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { churchId } = req.params;
+      const { isActive } = req.body;
+
+      const updatedChurch = await storage.updateChurchStatus(churchId, isActive);
+      if (!updatedChurch) {
+        return res.status(404).json({ message: 'Church not found' });
+      }
+
+      res.json(updatedChurch);
+    } catch (error) {
+      console.error('Update church status error:', error);
+      res.status(500).json({ message: 'Failed to update church status' });
+    }
+  });
+
+  // Global analytics - platform statistics
+  app.get('/api/super-admin/analytics', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const stats = await storage.getGlobalAnalytics();
+      res.json(stats);
+    } catch (error) {
+      console.error('Get global analytics error:', error);
+      res.status(500).json({ message: 'Failed to get analytics' });
+    }
+  });
+
+  // Global activity feed
+  app.get('/api/super-admin/activity', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const activity = await storage.getGlobalActivity();
+      res.json(activity);
+    } catch (error) {
+      console.error('Get global activity error:', error);
+      res.status(500).json({ message: 'Failed to get global activity' });
+    }
+  });
+
+  // Cross-church analytics by church
+  app.get('/api/super-admin/churches/:churchId/analytics', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { churchId } = req.params;
+      const analytics = await storage.getChurchAnalytics(churchId);
+      res.json(analytics);
+    } catch (error) {
+      console.error('Get church analytics error:', error);
+      res.status(500).json({ message: 'Failed to get church analytics' });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;

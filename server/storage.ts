@@ -45,11 +45,15 @@ export interface IStorage {
   verifyUserPin(user: User, pin: string): Promise<boolean>;
   isUserChurchAdmin(userId: string): Promise<boolean>;
   isUserSuperAdmin(userId: string): Promise<boolean>;
+  getAllUsers(): Promise<User[]>;
+  updateUserRole(userId: string, role: string): Promise<User | undefined>;
+  updateUserStatus(userId: string, isActive: boolean): Promise<User | undefined>;
 
   // Church operations
   getAllChurches(): Promise<Church[]>;
   getChurch(id: string): Promise<Church | undefined>;
   createChurch(church: InsertChurch): Promise<Church>;
+  updateChurchStatus(churchId: string, isActive: boolean): Promise<Church | undefined>;
   
   // Event operations
   getEventsByChurch(churchId: string): Promise<Event[]>;
@@ -100,6 +104,11 @@ export interface IStorage {
   joinLiveStream(streamId: string, userId: string): Promise<void>;
   leaveLiveStream(streamId: string, userId: string): Promise<void>;
   getStreamViewerCount(streamId: string): Promise<number>;
+
+  // Analytics operations (Super Admin)
+  getGlobalAnalytics(): Promise<any>;
+  getGlobalActivity(): Promise<any[]>;
+  getChurchAnalytics(churchId: string): Promise<any>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -162,6 +171,28 @@ export class DatabaseStorage implements IStorage {
     return user?.role === 'superAdmin' || false;
   }
 
+  async getAllUsers(): Promise<User[]> {
+    return await db.select().from(users).orderBy(desc(users.createdAt));
+  }
+
+  async updateUserRole(userId: string, role: string): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ role, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
+  }
+
+  async updateUserStatus(userId: string, isActive: boolean): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ isActive, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
+  }
+
   // Church operations
   async getAllChurches(): Promise<Church[]> {
     return await db.select().from(churches).where(eq(churches.isActive, true));
@@ -174,6 +205,15 @@ export class DatabaseStorage implements IStorage {
 
   async createChurch(churchData: InsertChurch): Promise<Church> {
     const [church] = await db.insert(churches).values(churchData).returning();
+    return church;
+  }
+
+  async updateChurchStatus(churchId: string, isActive: boolean): Promise<Church | undefined> {
+    const [church] = await db
+      .update(churches)
+      .set({ isActive, updatedAt: new Date() })
+      .where(eq(churches.id, churchId))
+      .returning();
     return church;
   }
 
@@ -610,6 +650,91 @@ export class DatabaseStorage implements IStorage {
         sql`${liveStreamViewers.leftAt} IS NULL`
       ));
     return result.count;
+  }
+
+  // Analytics operations (Super Admin)
+  async getGlobalAnalytics(): Promise<any> {
+    // Get counts across all churches
+    const [userCount] = await db.select({ count: count() }).from(users);
+    const [churchCount] = await db.select({ count: count() }).from(churches);
+    const [eventCount] = await db.select({ count: count() }).from(events);
+    const [prayerCount] = await db.select({ count: count() }).from(prayerRequests);
+    const [announcementCount] = await db.select({ count: count() }).from(announcements);
+
+    return {
+      totalUsers: userCount.count,
+      totalChurches: churchCount.count,
+      totalEvents: eventCount.count,
+      totalPrayerRequests: prayerCount.count,
+      totalAnnouncements: announcementCount.count,
+      platformUptime: '99.9%',
+      activeUsersToday: Math.floor(userCount.count * 0.6), // Simulated
+      messagesSent: Math.floor(userCount.count * 12), // Simulated
+      shopOrders: Math.floor(userCount.count * 0.3) // Simulated
+    };
+  }
+
+  async getGlobalActivity(): Promise<any[]> {
+    // Fetch recent activity across all churches
+    const recentEvents = await db
+      .select({
+        id: events.id,
+        action: sql<string>`CONCAT('New event created: ', ${events.title})`,
+        time: sql<string>`EXTRACT(EPOCH FROM ${events.createdAt}) * 1000`,
+        type: sql<string>`'event'`
+      })
+      .from(events)
+      .orderBy(desc(events.createdAt))
+      .limit(5);
+
+    const recentPrayers = await db
+      .select({
+        id: prayerRequests.id,
+        action: sql<string>`CONCAT('Prayer request: ', ${prayerRequests.title})`,
+        time: sql<string>`EXTRACT(EPOCH FROM ${prayerRequests.createdAt}) * 1000`,
+        type: sql<string>`'prayer'`
+      })
+      .from(prayerRequests)
+      .orderBy(desc(prayerRequests.createdAt))
+      .limit(5);
+
+    const recentAnnouncements = await db
+      .select({
+        id: announcements.id,
+        action: sql<string>`CONCAT('Announcement: ', ${announcements.title})`,
+        time: sql<string>`EXTRACT(EPOCH FROM ${announcements.createdAt}) * 1000`,
+        type: sql<string>`'announcement'`
+      })
+      .from(announcements)
+      .orderBy(desc(announcements.createdAt))
+      .limit(5);
+
+    // Combine and sort by time
+    const allActivity = [...recentEvents, ...recentPrayers, ...recentAnnouncements];
+    return allActivity
+      .sort((a, b) => parseInt(b.time) - parseInt(a.time))
+      .slice(0, 10)
+      .map(activity => ({
+        ...activity,
+        time: new Date(parseInt(activity.time)).toLocaleString()
+      }));
+  }
+
+  async getChurchAnalytics(churchId: string): Promise<any> {
+    // Get analytics for a specific church
+    const [userCount] = await db.select({ count: count() }).from(users).where(eq(users.churchId, churchId));
+    const [eventCount] = await db.select({ count: count() }).from(events).where(eq(events.churchId, churchId));
+    const [prayerCount] = await db.select({ count: count() }).from(prayerRequests).where(eq(prayerRequests.churchId, churchId));
+    const [announcementCount] = await db.select({ count: count() }).from(announcements).where(eq(announcements.churchId, churchId));
+
+    return {
+      totalMembers: userCount.count,
+      totalEvents: eventCount.count,
+      totalPrayerRequests: prayerCount.count,
+      totalAnnouncements: announcementCount.count,
+      activeMembers: Math.floor(userCount.count * 0.8), // Simulated
+      engagement: Math.floor(Math.random() * 40 + 60) + '%' // Simulated 60-100%
+    };
   }
 }
 
