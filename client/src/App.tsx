@@ -76,7 +76,7 @@ function Router() {
     refetchOnWindowFocus: false
   });
 
-  // Show initial splash screen for 10 seconds
+  // Show initial splash screen for 10 seconds only if user is not authenticated
   useEffect(() => {
     const timer = setTimeout(() => {
       setShowInitialSplash(false);
@@ -85,8 +85,15 @@ function Router() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Show splash screen on initial load
-  if (showInitialSplash) {
+  // Hide splash screen immediately if user is authenticated
+  useEffect(() => {
+    if (user && !error) {
+      setShowInitialSplash(false);
+    }
+  }, [user, error]);
+
+  // Show splash screen on initial load (only for unauthenticated users)
+  if (showInitialSplash && (!user || isLoading)) {
     return (
       <SplashScreen 
         userFullName="Welcome"

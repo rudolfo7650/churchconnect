@@ -1,4 +1,4 @@
-import { forwardRef, type ElementRef, type ComponentPropsWithoutRef } from "react"
+import { forwardRef, type ElementRef, type ComponentPropsWithoutRef, type HTMLAttributes } from "react"
 import { type DialogProps } from "@radix-ui/react-dialog"
 import { Command as CommandPrimitive } from "cmdk"
 import { Search } from "lucide-react"
@@ -125,7 +125,7 @@ CommandItem.displayName = CommandPrimitive.Item.displayName
 const CommandShortcut = ({
   className,
   ...props
-}: React.HTMLAttributes<HTMLSpanElement>) => {
+}: HTMLAttributes<HTMLSpanElement>) => {
   return (
     <span
       className={cn(

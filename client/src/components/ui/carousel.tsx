@@ -1,4 +1,4 @@
-import { createContext, useContext, forwardRef, useCallback, useEffect, useState, type HTMLAttributes } from "react"
+import { createContext, useContext, forwardRef, useCallback, useEffect, useState, type HTMLAttributes, type KeyboardEvent, type ComponentProps } from "react"
 import useEmblaCarousel, {
   type UseEmblaCarouselType,
 } from "embla-carousel-react"
@@ -84,7 +84,7 @@ const Carousel = forwardRef<
     }, [api])
 
     const handleKeyDown = useCallback(
-      (event: React.KeyboardEvent<HTMLDivElement>) => {
+      (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === "ArrowLeft") {
           event.preventDefault()
           scrollPrev()
@@ -194,7 +194,7 @@ CarouselItem.displayName = "CarouselItem"
 
 const CarouselPrevious = forwardRef<
   HTMLButtonElement,
-  React.ComponentProps<typeof Button>
+  ComponentProps<typeof Button>
 >(({ className, variant = "outline", size = "icon", ...props }, ref) => {
   const { orientation, scrollPrev, canScrollPrev } = useCarousel()
 
@@ -223,7 +223,7 @@ CarouselPrevious.displayName = "CarouselPrevious"
 
 const CarouselNext = forwardRef<
   HTMLButtonElement,
-  React.ComponentProps<typeof Button>
+  ComponentProps<typeof Button>
 >(({ className, variant = "outline", size = "icon", ...props }, ref) => {
   const { orientation, scrollNext, canScrollNext } = useCarousel()
 

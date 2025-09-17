@@ -1,6 +1,6 @@
 "use client"
 
-import { forwardRef, type ElementRef, type ComponentPropsWithoutRef, type ComponentProps } from "react"
+import { forwardRef, type ElementRef, type ComponentPropsWithoutRef, type ComponentProps, type HTMLAttributes } from "react"
 import * as MenubarPrimitive from "@radix-ui/react-menubar"
 import { Check, ChevronRight, Circle } from "lucide-react"
 
@@ -223,7 +223,7 @@ MenubarSeparator.displayName = MenubarPrimitive.Separator.displayName
 const MenubarShortcut = ({
   className,
   ...props
-}: React.HTMLAttributes<HTMLSpanElement>) => {
+}: HTMLAttributes<HTMLSpanElement>) => {
   return (
     <span
       className={cn(

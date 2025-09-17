@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, forwardRef, useId, type ReactNode, type ComponentType, type ComponentProps } from "react"
+import { createContext, useContext, forwardRef, useId, useMemo, type ReactNode, type ComponentType, type ComponentProps, type CSSProperties } from "react"
 import * as RechartsPrimitive from "recharts"
 
 import { cn } from "@/lib/utils"
@@ -133,7 +133,7 @@ const ChartTooltipContent = forwardRef<
   ) => {
     const { config } = useChart()
 
-    const tooltipLabel = React.useMemo(() => {
+    const tooltipLabel = useMemo(() => {
       if (hideLabel || !payload?.length) {
         return null
       }
@@ -221,7 +221,7 @@ const ChartTooltipContent = forwardRef<
                             {
                               "--color-bg": indicatorColor,
                               "--color-border": indicatorColor,
-                            } as React.CSSProperties
+                            } as CSSProperties
                           }
                         />
                       )
