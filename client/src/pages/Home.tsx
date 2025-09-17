@@ -192,7 +192,7 @@ export default function Home() {
           </Link>
         </Button>
         <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-prayer-request" asChild>
-          <Link href="/events">
+          <Link href="/prayers">
             <Plus className="w-5 h-5 md:w-6 md:h-6" />
             <span>Create Prayer</span>
           </Link>
@@ -501,7 +501,7 @@ export default function Home() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold font-display">Announcements</h2>
           <Button variant="outline" size="sm" data-testid="button-view-all-announcements" asChild>
-            <Link href="/events">View All</Link>
+            <Link href="/announcements">View All</Link>
           </Button>
         </div>
         {announcementsLoading ? (
@@ -555,7 +555,7 @@ export default function Home() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold font-display">Recent Prayer Requests</h2>
           <Button variant="outline" size="sm" data-testid="button-view-all-prayers" asChild>
-            <Link href="/events">View All</Link>
+            <Link href="/prayers">View All</Link>
           </Button>
         </div>
         {prayerRequestsLoading ? (

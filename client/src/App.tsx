@@ -19,6 +19,8 @@ import Login from "@/pages/Login";
 import Signup from "@/pages/Signup";
 import AdminDashboard from "@/pages/AdminDashboard";
 import SuperAdminDashboard from "@/pages/SuperAdminDashboard";
+import Announcements from "@/pages/Announcements";
+import Prayers from "@/pages/Prayers";
 import SplashScreen from "@/components/SplashScreen";
 
 type User = {
@@ -114,6 +116,8 @@ function AuthenticatedRouter() {
       <Route path="/events" component={Events} />
       <Route path="/messages" component={Messages} />
       <Route path="/shop" component={Shop} />
+      <Route path="/announcements" component={Announcements} />
+      <Route path="/prayers" component={Prayers} />
       {user?.role === "churchAdmin" && (
         <Route path="/admin" component={AdminDashboard} />
       )}
