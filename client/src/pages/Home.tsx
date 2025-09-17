@@ -324,7 +324,7 @@ export default function Home() {
             >
               {featuredEvents.map((event: any, index: number) => (
                 <div key={event.id} className="w-full flex-shrink-0">
-                  <Card className="mx-2 hover-elevate cursor-pointer relative overflow-hidden" data-testid={`card-featured-event-${event.id}`}>
+                  <Card className="mx-1 sm:mx-2 hover-elevate cursor-pointer relative overflow-hidden" data-testid={`card-featured-event-${event.id}`}>
                     {/* Background Image */}
                     {event.imageUrl && (
                       <div 
@@ -336,35 +336,35 @@ export default function Home() {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20" />
                     
                     {/* Content overlay */}
-                    <CardContent className="relative z-10 p-6 text-white min-h-[300px] flex flex-col justify-between">
-                      <div className="flex items-start justify-between mb-4">
+                    <CardContent className="relative z-10 p-3 sm:p-4 md:p-6 text-white min-h-[240px] sm:min-h-[280px] md:min-h-[300px] flex flex-col justify-between">
+                      <div className="flex items-start justify-between mb-3 sm:mb-4">
                         <div className="flex-1">
-                          <h3 className="text-2xl font-bold mb-3 text-white">{event.title}</h3>
-                          <p className="text-white/90 line-clamp-3 mb-4 text-base">
+                          <h3 className="text-lg sm:text-xl md:text-2xl font-bold mb-2 sm:mb-3 text-white">{event.title}</h3>
+                          <p className="text-white/90 line-clamp-2 sm:line-clamp-3 mb-3 sm:mb-4 text-sm sm:text-base">
                             {event.description}
                           </p>
                         </div>
-                        <Badge variant="outline" className="ml-4 bg-white/20 text-white border-white/30 backdrop-blur-sm">
+                        <Badge variant="outline" className="ml-2 sm:ml-4 bg-white/20 text-white border-white/30 backdrop-blur-sm text-xs">
                           Featured
                         </Badge>
                       </div>
-                      <div className="flex items-center justify-between text-sm">
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2 text-white/90">
-                            <Calendar className="w-4 h-4" />
-                            {new Date(event.date).toLocaleDateString()}
+                      <div className="flex items-center justify-between text-xs sm:text-sm">
+                        <div className="space-y-1 sm:space-y-2">
+                          <div className="flex items-center gap-1 sm:gap-2 text-white/90">
+                            <Calendar className="w-3 h-3 sm:w-4 sm:h-4" />
+                            <span className="truncate">{new Date(event.date).toLocaleDateString()}</span>
                           </div>
-                          <div className="flex items-center gap-2 text-white/90">
-                            <MapPin className="w-4 h-4" />
-                            {event.location}
+                          <div className="flex items-center gap-1 sm:gap-2 text-white/90">
+                            <MapPin className="w-3 h-3 sm:w-4 sm:h-4" />
+                            <span className="truncate">{event.location}</span>
                           </div>
                         </div>
                         {event.ticketPrice && (
                           <div className="text-right">
-                            <div className="text-xl font-bold text-white">
+                            <div className="text-lg sm:text-xl font-bold text-white">
                               ${parseFloat(event.ticketPrice).toFixed(2)}
                             </div>
-                            <div className="text-sm text-white/80">per ticket</div>
+                            <div className="text-xs sm:text-sm text-white/80">per ticket</div>
                           </div>
                         )}
                       </div>
