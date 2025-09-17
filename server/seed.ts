@@ -6,6 +6,20 @@ export async function seedDatabase() {
   console.log("Seeding database...");
 
   try {
+    // Check if data already exists
+    const existingChurches = await db.select().from(churches);
+    if (existingChurches.length > 0) {
+      console.log("Database already seeded, skipping...");
+      console.log("\nDemo Login Credentials:");
+      console.log("========================");
+      console.log("Church: Grace Community Church");
+      console.log("Pastor Michael Johnson - PIN: 1234 (Church Admin)");
+      console.log("Sarah Williams - PIN: 5678 (Church Admin)");
+      console.log("John Smith - PIN: 9999 (Member)");
+      console.log("Mary Thompson - PIN: 7777 (Member)");
+      return;
+    }
+
     // Create sample churches
     const [church1, church2] = await db.insert(churches).values([
       {
