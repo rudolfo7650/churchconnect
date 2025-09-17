@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Calendar, Users, MessageCircle, Plus, ChevronLeft, ChevronRight, Globe, MapPin, DollarSign, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "wouter";
+import { EventDetailsDialog } from "@/components/EventDetailsDialog";
 
 type Event = {
   id: string;
@@ -45,6 +46,8 @@ type Church = {
 
 export default function Home() {
   const [featuredIndex, setFeaturedIndex] = useState(0);
+  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+  const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   
   // Fetch user data
   const { data: user } = useQuery<User>({
@@ -98,6 +101,23 @@ export default function Home() {
 
   const prevFeatured = () => {
     setFeaturedIndex((prev) => (prev - 1 + featuredEvents.length) % Math.max(1, featuredEvents.length));
+  };
+
+  // Auto-play functionality for featured events carousel
+  useEffect(() => {
+    if (featuredEvents.length <= 1) return;
+
+    const interval = setInterval(() => {
+      setFeaturedIndex((prev) => (prev + 1) % featuredEvents.length);
+    }, 5000); // Auto-advance every 5 seconds
+
+    return () => clearInterval(interval);
+  }, [featuredEvents.length]);
+
+  // Handle clicking on featured event to show details
+  const handleFeaturedEventClick = (event: Event) => {
+    setSelectedEvent(event);
+    setIsDetailsDialogOpen(true);
   };
 
   // Helper function for safe time formatting
@@ -324,7 +344,11 @@ export default function Home() {
             >
               {featuredEvents.map((event: any, index: number) => (
                 <div key={event.id} className="w-full flex-shrink-0">
-                  <Card className="mx-1 sm:mx-2 hover-elevate cursor-pointer relative overflow-hidden" data-testid={`card-featured-event-${event.id}`}>
+                  <Card 
+                    className="mx-1 sm:mx-2 hover-elevate cursor-pointer relative overflow-hidden" 
+                    data-testid={`card-featured-event-${event.id}`}
+                    onClick={() => handleFeaturedEventClick(event)}
+                  >
                     {/* Background Image */}
                     {event.imageUrl && (
                       <div 
@@ -348,7 +372,7 @@ export default function Home() {
                           Featured
                         </Badge>
                       </div>
-                      <div className="flex items-center justify-between text-xs sm:text-sm">
+                      <div className="flex items-end justify-between text-xs sm:text-sm">
                         <div className="space-y-1 sm:space-y-2">
                           <div className="flex items-center gap-1 sm:gap-2 text-white/90">
                             <Calendar className="w-3 h-3 sm:w-4 sm:h-4" />
@@ -359,14 +383,28 @@ export default function Home() {
                             <span className="truncate">{event.location}</span>
                           </div>
                         </div>
-                        {event.ticketPrice && (
-                          <div className="text-right">
-                            <div className="text-lg sm:text-xl font-bold text-white">
-                              ${parseFloat(event.ticketPrice).toFixed(2)}
+                        <div className="flex flex-col items-end gap-2">
+                          {event.ticketPrice && (
+                            <div className="text-right">
+                              <div className="text-lg sm:text-xl font-bold text-white">
+                                ${parseFloat(event.ticketPrice).toFixed(2)}
+                              </div>
+                              <div className="text-xs sm:text-sm text-white/80">per ticket</div>
                             </div>
-                            <div className="text-xs sm:text-sm text-white/80">per ticket</div>
-                          </div>
-                        )}
+                          )}
+                          <Button 
+                            size="sm" 
+                            className="bg-white/20 text-white border-white/30 backdrop-blur-sm hover:bg-white/30 hover:text-white text-xs px-3 py-1"
+                            variant="outline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleFeaturedEventClick(event);
+                            }}
+                            data-testid={`button-featured-action-${event.id}`}
+                          >
+                            {event.ticketPrice && parseFloat(event.ticketPrice) > 0 ? 'Buy Ticket' : 'Register'}
+                          </Button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
@@ -603,6 +641,13 @@ export default function Home() {
           </div>
         )}
       </div>
+
+      {/* Event Details Dialog */}
+      <EventDetailsDialog
+        event={selectedEvent as any}
+        open={isDetailsDialogOpen}
+        onOpenChange={setIsDetailsDialogOpen}
+      />
     </div>
   );
 }

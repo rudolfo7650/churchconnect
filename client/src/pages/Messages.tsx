@@ -3,64 +3,68 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Send, Users, MessageCircle } from "lucide-react";
-import { useState } from "react";
+import { Send, Users, MessageCircle, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { ChatRoom, ChatMessage as ChatMessageType } from "@shared/schema";
 
 export default function Messages() {
   const [newMessage, setNewMessage] = useState("");
-  const [activeChat, setActiveChat] = useState("general");
-  
-  // todo: remove mock functionality - replace with real WebSocket connection
-  const mockChats = [
-    { id: "general", name: "General Chat", memberCount: 147, unread: 3 },
-    { id: "prayer", name: "Prayer Requests", memberCount: 89, unread: 1 },
-    { id: "youth", name: "Youth Group", memberCount: 24, unread: 0 },
-    { id: "volunteers", name: "Volunteers", memberCount: 45, unread: 5 }
-  ];
+  const [activeChat, setActiveChat] = useState<string>("");
+  const { toast } = useToast();
 
-  const mockMessages = [
-    {
-      id: "1",
-      author: "Pastor Michael",
-      authorAvatar: "",
-      content: "Good morning everyone! Looking forward to seeing you all at Sunday service.",
-      timestamp: "9:30 AM",
-      isCurrentUser: false
+  // Fetch chat rooms
+  const { data: chatRooms = [], isLoading: loadingRooms } = useQuery<ChatRoom[]>({
+    queryKey: ['/api/chat-rooms'],
+    refetchInterval: 30000, // Refresh every 30 seconds for new rooms
+  });
+
+  // Fetch messages for active chat
+  const { data: messages = [], isLoading: loadingMessages } = useQuery<ChatMessageType[]>({
+    queryKey: ['/api/chat-rooms', activeChat, 'messages'],
+    enabled: !!activeChat,
+    refetchInterval: 5000, // Refresh every 5 seconds for real-time effect
+  });
+
+  // Send message mutation
+  const sendMessageMutation = useMutation({
+    mutationFn: async (content: string) => {
+      return apiRequest('POST', `/api/chat-rooms/${activeChat}/messages`, { content });
     },
-    {
-      id: "2", 
-      author: "Sarah Johnson",
-      authorAvatar: "",
-      content: "Excited for the Christmas outreach event! Still need a few more volunteers.",
-      timestamp: "9:45 AM",
-      isCurrentUser: false
+    onSuccess: () => {
+      setNewMessage("");
+      // Invalidate messages to refresh the list
+      queryClient.invalidateQueries({ queryKey: ['/api/chat-rooms', activeChat, 'messages'] });
+      toast({
+        title: "Message sent",
+        description: "Your message has been sent successfully."
+      });
     },
-    {
-      id: "3",
-      author: "You",
-      authorAvatar: "",
-      content: "I can help with the Christmas outreach! Count me in.",
-      timestamp: "10:15 AM",
-      isCurrentUser: true
-    },
-    {
-      id: "4",
-      author: "Mary Thompson",
-      authorAvatar: "",
-      content: "Thank you for all the prayers for my mother. She's doing much better! 🙏",
-      timestamp: "10:32 AM", 
-      isCurrentUser: false
+    onError: (error: any) => {
+      toast({
+        title: "Error sending message",
+        description: error.message || "Failed to send message. Please try again.",
+        variant: "destructive"
+      });
     }
-  ];
+  });
 
   const handleSendMessage = () => {
-    if (newMessage.trim()) {
-      console.log(`Sending message to ${activeChat}:`, newMessage);
-      setNewMessage("");
+    if (newMessage.trim() && !sendMessageMutation.isPending) {
+      sendMessageMutation.mutate(newMessage.trim());
     }
   };
 
-  const currentChat = mockChats.find(chat => chat.id === activeChat);
+  // Set first chat room as active when data loads
+  useEffect(() => {
+    if (chatRooms.length > 0 && !activeChat) {
+      setActiveChat(chatRooms[0].id);
+    }
+  }, [chatRooms, activeChat]);
+
+  const currentChat = chatRooms.find(chat => chat.id === activeChat);
 
   return (
     <div className="flex h-screen max-h-screen">
@@ -73,30 +77,35 @@ export default function Messages() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-2 space-y-1">
-          {mockChats.map(chat => (
-            <Button
-              key={chat.id}
-              variant={activeChat === chat.id ? "secondary" : "ghost"}
-              className="w-full justify-start h-auto p-3"
-              onClick={() => setActiveChat(chat.id)}
-              data-testid={`button-chat-${chat.id}`}
-            >
-              <div className="flex flex-col items-start w-full">
-                <div className="flex items-center justify-between w-full">
-                  <span className="font-medium">{chat.name}</span>
-                  {chat.unread > 0 && (
-                    <Badge variant="destructive" className="ml-2 px-1.5 py-0.5 text-xs">
-                      {chat.unread}
-                    </Badge>
-                  )}
+          {loadingRooms ? (
+            <div className="flex items-center justify-center p-4">
+              <Loader2 className="w-6 h-6 animate-spin" />
+            </div>
+          ) : chatRooms.length === 0 ? (
+            <div className="text-center p-4 text-muted-foreground">
+              No chat rooms available
+            </div>
+          ) : (
+            chatRooms.map(chat => (
+              <Button
+                key={chat.id}
+                variant={activeChat === chat.id ? "secondary" : "ghost"}
+                className="w-full justify-start h-auto p-3"
+                onClick={() => setActiveChat(chat.id)}
+                data-testid={`button-chat-${chat.id}`}
+              >
+                <div className="flex flex-col items-start w-full">
+                  <div className="flex items-center justify-between w-full">
+                    <span className="font-medium">{chat.name}</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Users className="w-3 h-3" />
+                    Active chat room
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <Users className="w-3 h-3" />
-                  {chat.memberCount} members
-                </div>
-              </div>
-            </Button>
-          ))}
+              </Button>
+            ))
+          )}
         </CardContent>
       </Card>
 
@@ -108,11 +117,11 @@ export default function Messages() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-semibold text-lg" data-testid="text-current-chat">
-                  {currentChat?.name}
+                  {currentChat?.name || "Select a chat"}
                 </h2>
                 <div className="flex items-center gap-1 text-sm text-muted-foreground">
                   <Users className="w-4 h-4" />
-                  {currentChat?.memberCount} members
+                  {currentChat ? "Active chat room" : "No chat selected"}
                 </div>
               </div>
             </div>
@@ -121,9 +130,37 @@ export default function Messages() {
 
         {/* Messages Area */}
         <div className="flex-1 p-4 space-y-4 overflow-y-auto bg-muted/20">
-          {mockMessages.map(message => (
-            <ChatMessage key={message.id} {...message} />
-          ))}
+          {!activeChat ? (
+            <div className="flex items-center justify-center h-full">
+              <div className="text-center text-muted-foreground">
+                <MessageCircle className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                <p>Select a chat room to view messages</p>
+              </div>
+            </div>
+          ) : loadingMessages ? (
+            <div className="flex items-center justify-center h-full">
+              <Loader2 className="w-8 h-8 animate-spin" />
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="flex items-center justify-center h-full">
+              <div className="text-center text-muted-foreground">
+                <MessageCircle className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                <p>No messages yet</p>
+                <p className="text-sm">Start the conversation!</p>
+              </div>
+            </div>
+          ) : (
+            messages.map(message => (
+              <ChatMessage 
+                key={message.id} 
+                id={message.id}
+                author={message.userId} // Note: This will need user lookup for names
+                content={message.content}
+                timestamp={new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                isCurrentUser={false} // TODO: Compare with current user ID
+              />
+            ))
+          )}
         </div>
 
         {/* Message Input */}
@@ -131,14 +168,24 @@ export default function Messages() {
           <CardContent className="p-4">
             <div className="flex gap-2">
               <Input
-                placeholder="Type your message..."
+                placeholder={activeChat ? "Type your message..." : "Select a chat room first"}
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+                onKeyPress={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
+                disabled={!activeChat || sendMessageMutation.isPending}
                 data-testid="input-message"
+                className="flex-1"
               />
-              <Button onClick={handleSendMessage} disabled={!newMessage.trim()} data-testid="button-send">
-                <Send className="w-4 h-4" />
+              <Button 
+                onClick={handleSendMessage} 
+                disabled={!activeChat || !newMessage.trim() || sendMessageMutation.isPending}
+                data-testid="button-send"
+              >
+                {sendMessageMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
               </Button>
             </div>
           </CardContent>

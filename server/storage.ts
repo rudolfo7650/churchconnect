@@ -2,6 +2,7 @@ import {
   users,
   churches,
   events,
+  eventRequests,
   prayerRequests,
   prayers,
   announcements,
@@ -18,6 +19,8 @@ import {
   type InsertChurch,
   type Event,
   type InsertEvent,
+  type EventRequest,
+  type InsertEventRequest,
   type PrayerRequest,
   type InsertPrayerRequest,
   type Announcement,
@@ -69,6 +72,12 @@ export interface IStorage {
   getUserEventRegistration(eventId: string, userId: string): Promise<EventRegistration | undefined>;
   updateEventRegistrationPayment(registrationId: string, paymentIntentId: string, paymentStatus: 'pending' | 'completed' | 'failed', amountPaid?: number): Promise<EventRegistration>;
   confirmEventPayment(eventId: string, userId: string, paymentIntentId?: string): Promise<EventRegistration>;
+
+  // Event request operations
+  createEventRequest(eventRequest: InsertEventRequest): Promise<EventRequest>;
+  getEventRequestsByChurch(churchId: string): Promise<EventRequest[]>;
+  getEventRequest(id: string): Promise<EventRequest | undefined>;
+  updateEventRequestStatus(id: string, status: string, reviewedBy: string, reviewNotes?: string): Promise<EventRequest>;
 
   // Prayer request operations
   getPrayerRequestsByChurch(churchId: string): Promise<PrayerRequest[]>;
@@ -431,6 +440,40 @@ export class DatabaseStorage implements IStorage {
 
       return updatedRegistration;
     });
+  }
+
+  // Event request operations
+  async createEventRequest(eventRequestData: InsertEventRequest): Promise<EventRequest> {
+    const [eventRequest] = await db.insert(eventRequests).values(eventRequestData).returning();
+    return eventRequest;
+  }
+
+  async getEventRequestsByChurch(churchId: string): Promise<EventRequest[]> {
+    return await db
+      .select()
+      .from(eventRequests)
+      .where(eq(eventRequests.churchId, churchId))
+      .orderBy(desc(eventRequests.createdAt));
+  }
+
+  async getEventRequest(id: string): Promise<EventRequest | undefined> {
+    const [eventRequest] = await db.select().from(eventRequests).where(eq(eventRequests.id, id));
+    return eventRequest;
+  }
+
+  async updateEventRequestStatus(id: string, status: string, reviewedBy: string, reviewNotes?: string): Promise<EventRequest> {
+    const [eventRequest] = await db
+      .update(eventRequests)
+      .set({ 
+        status,
+        reviewedBy,
+        reviewNotes,
+        reviewedAt: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(eventRequests.id, id))
+      .returning();
+    return eventRequest;
   }
 
   async getEventRegistrations(eventId: string): Promise<number> {

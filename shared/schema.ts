@@ -110,6 +110,26 @@ export const eventRegistrations = pgTable("event_registrations", {
   emailSent: boolean("email_sent").default(false),
 }, (table) => [unique().on(table.eventId, table.userId)]);
 
+// Event requests table (for members to request new events)
+export const eventRequests = pgTable("event_requests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  category: eventCategoryEnum("category").notNull(),
+  preferredDate: text("preferred_date").notNull(),
+  location: text("location").notNull(),
+  estimatedAttendees: text("estimated_attendees").notNull(),
+  additionalNotes: text("additional_notes"),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  status: varchar("status").default("pending"), // pending, approved, rejected
+  reviewedBy: varchar("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewNotes: text("review_notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Prayer requests table
 export const prayerRequests = pgTable("prayer_requests", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -324,6 +344,16 @@ export const insertEventSchema = createInsertSchema(events).omit({
   updatedAt: true,
 });
 
+export const insertEventRequestSchema = createInsertSchema(eventRequests).omit({
+  id: true,
+  status: true,
+  reviewedBy: true,
+  reviewedAt: true,
+  reviewNotes: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export const insertPrayerRequestSchema = createInsertSchema(prayerRequests).omit({
   id: true,
   prayerCount: true,
@@ -391,6 +421,9 @@ export type InsertChurch = z.infer<typeof insertChurchSchema>;
 
 export type Event = typeof events.$inferSelect;
 export type InsertEvent = z.infer<typeof insertEventSchema>;
+
+export type EventRequest = typeof eventRequests.$inferSelect;
+export type InsertEventRequest = z.infer<typeof insertEventRequestSchema>;
 
 export type PrayerRequest = typeof prayerRequests.$inferSelect;
 export type InsertPrayerRequest = z.infer<typeof insertPrayerRequestSchema>;

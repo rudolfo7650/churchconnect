@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEventSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
+import { insertEventSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
 import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
 import multer from "multer";
@@ -288,6 +288,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Create event error:', error);
       res.status(500).json({ message: 'Failed to create event' });
+    }
+  });
+
+  // Event requests endpoint
+  app.post('/api/event-requests', requireAuth, async (req: any, res) => {
+    try {
+      const eventRequestData = insertEventRequestSchema.parse(req.body);
+      const eventRequest = await storage.createEventRequest({
+        ...eventRequestData,
+        churchId: req.churchId,
+        userId: req.userId
+      });
+      res.status(201).json(eventRequest);
+    } catch (error) {
+      console.error('Create event request error:', error);
+      res.status(500).json({ message: 'Failed to create event request' });
     }
   });
 
@@ -590,6 +606,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Get chat messages error:', error);
       res.status(500).json({ message: 'Failed to get messages' });
+    }
+  });
+
+  app.post('/api/chat-rooms/:roomId/messages', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId } = req.params;
+      const { content } = req.body;
+      
+      if (!content || !content.trim()) {
+        return res.status(400).json({ message: 'Message content is required' });
+      }
+
+      const message = await storage.createChatMessage(req.userId, roomId, content.trim());
+      res.status(201).json(message);
+    } catch (error) {
+      console.error('Send chat message error:', error);
+      res.status(500).json({ message: 'Failed to send message' });
     }
   });
 
