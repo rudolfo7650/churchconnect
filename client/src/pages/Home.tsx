@@ -313,36 +313,47 @@ export default function Home() {
             >
               {featuredEvents.map((event: any, index: number) => (
                 <div key={event.id} className="w-full flex-shrink-0">
-                  <Card className="mx-2 hover-elevate cursor-pointer" data-testid={`card-featured-event-${event.id}`}>
-                    <CardContent className="p-6">
+                  <Card className="mx-2 hover-elevate cursor-pointer relative overflow-hidden" data-testid={`card-featured-event-${event.id}`}>
+                    {/* Background Image */}
+                    {event.imageUrl && (
+                      <div 
+                        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+                        style={{ backgroundImage: `url(${event.imageUrl})` }}
+                      />
+                    )}
+                    {/* Dark overlay for text readability */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20" />
+                    
+                    {/* Content overlay */}
+                    <CardContent className="relative z-10 p-6 text-white min-h-[300px] flex flex-col justify-between">
                       <div className="flex items-start justify-between mb-4">
                         <div className="flex-1">
-                          <h3 className="text-xl font-semibold mb-2">{event.title}</h3>
-                          <p className="text-muted-foreground line-clamp-3 mb-4">
+                          <h3 className="text-2xl font-bold mb-3 text-white">{event.title}</h3>
+                          <p className="text-white/90 line-clamp-3 mb-4 text-base">
                             {event.description}
                           </p>
                         </div>
-                        <Badge variant="default" className="ml-4">
+                        <Badge variant="outline" className="ml-4 bg-white/20 text-white border-white/30 backdrop-blur-sm">
                           Featured
                         </Badge>
                       </div>
                       <div className="flex items-center justify-between text-sm">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2 text-white/90">
                             <Calendar className="w-4 h-4" />
                             {new Date(event.date).toLocaleDateString()}
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 text-white/90">
                             <MapPin className="w-4 h-4" />
                             {event.location}
                           </div>
                         </div>
                         {event.ticketPrice && (
                           <div className="text-right">
-                            <div className="text-lg font-bold text-primary">
+                            <div className="text-xl font-bold text-white">
                               ${parseFloat(event.ticketPrice).toFixed(2)}
                             </div>
-                            <div className="text-xs text-muted-foreground">per ticket</div>
+                            <div className="text-sm text-white/80">per ticket</div>
                           </div>
                         )}
                       </div>

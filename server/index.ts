@@ -4,6 +4,7 @@ import connectPg from "connect-pg-simple";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import path from "path";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import "./seed"; // Initialize database with demo users
@@ -134,6 +135,14 @@ app.use((req, res, next) => {
 
   next();
 });
+
+// Static file serving for uploads with proper caching headers
+app.use('/uploads', express.static(path.resolve('server/uploads'), {
+  setHeaders: (res, path, stat) => {
+    // Cache uploaded files for 1 year
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+}));
 
 (async () => {
   const server = await registerRoutes(app);

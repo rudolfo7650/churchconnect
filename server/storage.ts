@@ -55,6 +55,7 @@ export interface IStorage {
   getEventsByChurch(churchId: string): Promise<Event[]>;
   getEvent(id: string): Promise<Event | undefined>;
   createEvent(event: InsertEvent): Promise<Event>;
+  updateEvent(id: string, updates: Partial<Event>): Promise<Event>;
   getCommunityEvents(excludeChurchId: string): Promise<Event[]>;
   getFeaturedEvents(): Promise<Event[]>;
   registerForEvent(eventId: string, userId: string): Promise<EventRegistration>;
@@ -192,6 +193,15 @@ export class DatabaseStorage implements IStorage {
 
   async createEvent(eventData: InsertEvent): Promise<Event> {
     const [event] = await db.insert(events).values(eventData).returning();
+    return event;
+  }
+
+  async updateEvent(id: string, updates: Partial<Event>): Promise<Event> {
+    const [event] = await db
+      .update(events)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(events.id, id))
+      .returning();
     return event;
   }
 

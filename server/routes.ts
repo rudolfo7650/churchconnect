@@ -4,6 +4,11 @@ import { storage } from "./storage";
 import { insertEventSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
 import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
+import multer from "multer";
+import sharp from "sharp";
+import path from "path";
+import fs from "fs/promises";
+import { v4 as uuidv4 } from "uuid";
 
 // Initialize Stripe (only if secret key is available)
 let stripe: Stripe | null = null;
@@ -12,6 +17,22 @@ if (process.env.STRIPE_SECRET_KEY) {
     apiVersion: "2023-10-16" as any,
   });
 }
+
+// Configure multer for file uploads
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    // Only allow image files
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'));
+    }
+  },
+});
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Registration route for new users
@@ -773,6 +794,110 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Upload event image endpoint (Church Admin only)
+  app.post('/api/events/:eventId/image', requireAuth, upload.single('image'), async (req: any, res) => {
+    try {
+      const { eventId } = req.params;
+      
+      if (!req.file) {
+        return res.status(400).json({ message: 'No image file provided' });
+      }
+
+      // Get the event to verify ownership
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ message: 'Event not found' });
+      }
+
+      // Check permissions - only church admins can upload images for their church's events
+      if (req.userRole !== 'superAdmin' && (req.userRole !== 'churchAdmin' || event.churchId !== req.churchId)) {
+        return res.status(403).json({ message: 'Unauthorized. Only church admins can upload event images.' });
+      }
+
+      // Process the image with sharp
+      const filename = `${uuidv4()}.jpg`;
+      const filepath = path.join('server/uploads/events', filename);
+      
+      // Ensure the directory exists
+      await fs.mkdir(path.dirname(filepath), { recursive: true });
+
+      // Process and save the image
+      await sharp(req.file.buffer)
+        .resize(1600, 900, { 
+          fit: 'cover',
+          position: 'center'
+        })
+        .jpeg({ 
+          quality: 80,
+          progressive: true 
+        })
+        .toFile(filepath);
+
+      // Delete previous image if it exists
+      if (event.imageUrl) {
+        const oldImagePath = path.join('server', event.imageUrl);
+        try {
+          await fs.unlink(oldImagePath);
+        } catch (error) {
+          // Ignore errors if old file doesn't exist
+          console.log('Previous image file not found, continuing...');
+        }
+      }
+
+      // Update event with new image URL
+      const imageUrl = `/uploads/events/${filename}`;
+      const updatedEvent = await storage.updateEvent(eventId, { imageUrl });
+
+      res.json({
+        message: 'Image uploaded successfully',
+        event: updatedEvent,
+        imageUrl
+      });
+    } catch (error) {
+      console.error('Image upload error:', error);
+      if (error instanceof multer.MulterError) {
+        if (error.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({ message: 'File size too large. Maximum size is 5MB.' });
+        }
+      }
+      res.status(500).json({ message: 'Failed to upload image' });
+    }
+  });
+
+  // Toggle event featured status (Church Admin only)
+  app.patch('/api/events/:eventId/featured', requireAuth, async (req: any, res) => {
+    try {
+      const { eventId } = req.params;
+      const { isFeatured } = req.body;
+
+      if (typeof isFeatured !== 'boolean') {
+        return res.status(400).json({ message: 'isFeatured must be a boolean value' });
+      }
+
+      // Get the event to verify ownership
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ message: 'Event not found' });
+      }
+
+      // Check permissions - only church admins can feature events for their church
+      if (req.userRole !== 'superAdmin' && (req.userRole !== 'churchAdmin' || event.churchId !== req.churchId)) {
+        return res.status(403).json({ message: 'Unauthorized. Only church admins can feature events.' });
+      }
+
+      // Update event featured status
+      const updatedEvent = await storage.updateEvent(eventId, { isFeatured });
+
+      res.json({
+        message: `Event ${isFeatured ? 'featured' : 'unfeatured'} successfully`,
+        event: updatedEvent
+      });
+    } catch (error) {
+      console.error('Toggle featured error:', error);
+      res.status(500).json({ message: 'Failed to update featured status' });
+    }
+  });
+
   // Create payment intent route (for frontend checkout flow)
   app.post('/api/create-payment-intent', requireAuth, async (req: any, res) => {
     try {
@@ -814,7 +939,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Clean up old processed events every hour (24 hour retention)
   setInterval(() => {
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    for (const [eventId, processedAt] of processedWebhookEvents.entries()) {
+    for (const [eventId, processedAt] of Array.from(processedWebhookEvents.entries())) {
       if (processedAt < oneDayAgo) {
         processedWebhookEvents.delete(eventId);
       }
