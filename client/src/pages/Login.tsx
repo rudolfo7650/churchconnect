@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "wouter";
 import logoUrl from "@assets/generated_images/Modern_church_app_logo_bd2f5717.png";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 type Church = {
   id: string;
@@ -219,6 +220,10 @@ export default function Login() {
                 </Button>
               </Link>
             </div>
+          </div>
+          
+          <div className="flex justify-center pt-4 border-t border-border">
+            <ThemeToggle />
           </div>
         </CardContent>
       </Card>
