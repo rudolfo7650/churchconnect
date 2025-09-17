@@ -12,7 +12,7 @@ export async function seedDatabase() {
       console.log("Database already seeded, skipping...");
       console.log("\nDemo Login Credentials:");
       console.log("========================");
-      console.log("Church: Grace Community Church");
+      console.log("Church: Holy Trinity Cathedral");
       console.log("Pastor Michael Johnson - PIN: 1234 (Church Admin)");
       console.log("Sarah Williams - PIN: 5678 (Church Admin)");
       console.log("John Smith - PIN: 9999 (Member)");
@@ -20,23 +20,23 @@ export async function seedDatabase() {
       return;
     }
 
-    // Create sample churches
+    // Create Trinidad and Tobago churches
     const [church1, church2] = await db.insert(churches).values([
       {
-        name: "Grace Community Church",
-        address: "123 Faith Street, Riverside, CA 92501",
-        phone: "(951) 555-0123",
-        email: "info@gracecommunity.org",
-        website: "https://gracecommunity.org",
-        description: "A welcoming community focused on faith, fellowship, and service."
+        name: "Holy Trinity Cathedral",
+        address: "Trinity Cathedral, Abercromby Street, Port of Spain, Trinidad and Tobago",
+        phone: "(868) 625-2279",
+        email: "info@holytrinitypos.org",
+        website: "https://holytrinitypos.org",
+        description: "Historic Anglican cathedral in the heart of Port of Spain, serving the community since 1816."
       },
       {
-        name: "First Baptist Church",
-        address: "456 Hope Avenue, Riverside, CA 92502", 
-        phone: "(951) 555-0456",
-        email: "contact@firstbaptist.org",
-        website: "https://firstbaptistriverside.org",
-        description: "Traditional Baptist church serving the community since 1952."
+        name: "St. Mary's Catholic Church",
+        address: "Frederick Street, Port of Spain, Trinidad and Tobago",
+        phone: "(868) 622-4395",
+        email: "info@stmaryspos.org",
+        website: "https://stmaryspos.org",
+        description: "Historic Catholic church in downtown Port of Spain, serving the community with devotion and faith."
       }
     ]).returning();
 
