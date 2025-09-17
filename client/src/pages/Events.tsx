@@ -1,4 +1,5 @@
 import { EventCard } from "@/components/EventCard";
+import { EventDetailsDialog } from "@/components/EventDetailsDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,8 @@ import type { Event } from "@shared/schema";
 export default function Events() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+  const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   
   // Fetch events from API
   const { data: events = [], isLoading, error } = useQuery<Event[]>({
@@ -32,6 +35,11 @@ export default function Events() {
     const matchesCategory = selectedCategory === "all" || event.category === selectedCategory;
     return matchesSearch && matchesCategory;
   });
+
+  const handleEventClick = (event: Event) => {
+    setSelectedEvent(event);
+    setIsDetailsDialogOpen(true);
+  };
 
   return (
     <div className="space-y-6 p-6">
@@ -101,30 +109,36 @@ export default function Events() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredEvents.map((event: Event) => (
-            <EventCard 
+            <div 
               key={event.id} 
-              id={event.id}
-              title={event.title}
-              date={new Date(event.date).toLocaleDateString('en-US', { 
-                year: 'numeric', 
-                month: 'short', 
-                day: 'numeric' 
-              })}
-              time={`${new Date(event.startTime).toLocaleTimeString('en-US', { 
-                hour: 'numeric', 
-                minute: '2-digit' 
-              })}${event.endTime ? ` - ${new Date(event.endTime).toLocaleTimeString('en-US', { 
-                hour: 'numeric', 
-                minute: '2-digit' 
-              })}` : ''}`}
-              location={event.location}
-              description={event.description || ''}
-              attendees={event.ticketsSold || 0}
-              maxAttendees={event.maxAttendees || undefined}
-              ticketPrice={event.ticketPrice ? parseFloat(event.ticketPrice) : undefined}
-              imageUrl={event.imageUrl || undefined}
-              category={event.category}
-            />
+              onClick={() => handleEventClick(event)}
+              className="cursor-pointer transition-transform hover:scale-[1.02]"
+              data-testid={`event-card-wrapper-${event.id}`}
+            >
+              <EventCard 
+                id={event.id}
+                title={event.title}
+                date={new Date(event.date).toLocaleDateString('en-US', { 
+                  year: 'numeric', 
+                  month: 'short', 
+                  day: 'numeric' 
+                })}
+                time={`${new Date(event.startTime).toLocaleTimeString('en-US', { 
+                  hour: 'numeric', 
+                  minute: '2-digit' 
+                })}${event.endTime ? ` - ${new Date(event.endTime).toLocaleTimeString('en-US', { 
+                  hour: 'numeric', 
+                  minute: '2-digit' 
+                })}` : ''}`}
+                location={event.location}
+                description={event.description || ''}
+                attendees={event.ticketsSold || 0}
+                maxAttendees={event.maxAttendees || undefined}
+                ticketPrice={event.ticketPrice ? parseFloat(event.ticketPrice) : undefined}
+                imageUrl={event.imageUrl || undefined}
+                category={event.category}
+              />
+            </div>
           ))}
         </div>
       )}
@@ -140,6 +154,13 @@ export default function Events() {
           </CardContent>
         </Card>
       )}
+
+      {/* Event Details Dialog */}
+      <EventDetailsDialog
+        event={selectedEvent}
+        open={isDetailsDialogOpen}
+        onOpenChange={setIsDetailsDialogOpen}
+      />
     </div>
   );
 }

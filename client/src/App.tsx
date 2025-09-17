@@ -3,13 +3,12 @@ import { queryClient, apiRequest } from "./lib/queryClient";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { AppSidebar } from "@/components/AppSidebar";
+import { BottomNavigation } from "@/components/BottomNavigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { LogOut } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useState, useEffect, type CSSProperties } from "react";
+import { useState, useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import Events from "@/pages/Events";
@@ -136,12 +135,7 @@ function AppContent() {
     refetchOnWindowFocus: false
   });
 
-  const style = {
-    "--sidebar-width": "20rem",
-    "--sidebar-width-icon": "4rem",
-  };
-
-  // Show layout without sidebar for unauthenticated users or while loading
+  // Show layout without bottom navigation for unauthenticated users or while loading
   if (isLoading || !user || error) {
     return (
       <div className="min-h-screen">
@@ -150,25 +144,23 @@ function AppContent() {
     );
   }
 
-  // Show layout with sidebar for authenticated users
+  // Show layout with bottom navigation for authenticated users
   return (
-    <SidebarProvider style={style as CSSProperties}>
-      <div className="flex h-screen w-full">
-        <AppSidebar />
-        <div className="flex flex-col flex-1">
-          <header className="flex items-center justify-between p-2 border-b bg-background">
-            <SidebarTrigger data-testid="button-sidebar-toggle" />
-            <div className="flex items-center gap-2">
-              <LogoutButton />
-              <ThemeToggle />
-            </div>
-          </header>
-          <main className="flex-1 overflow-auto">
-            <AuthenticatedRouter />
-          </main>
+    <div className="min-h-screen bg-background">
+      <header className="flex items-center justify-between p-2 border-b bg-background sticky top-0 z-40">
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-semibold">Church Connect</h1>
         </div>
-      </div>
-    </SidebarProvider>
+        <div className="flex items-center gap-2">
+          <LogoutButton />
+          <ThemeToggle />
+        </div>
+      </header>
+      <main className="pb-20 overflow-auto">
+        <AuthenticatedRouter />
+      </main>
+      <BottomNavigation />
+    </div>
   );
 }
 
