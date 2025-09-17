@@ -202,7 +202,7 @@ export default function Login() {
               </p>
               <div className="text-xs space-y-1 text-muted-foreground">
                 <div className="p-2 bg-muted/50 rounded-md">
-                  <div className="font-medium text-foreground mb-1">Church: Grace Community Church</div>
+                  <div className="font-medium text-foreground mb-1">Church: Holy Trinity Cathedral</div>
                   <div>John Smith (Member) - PIN: 9999</div>
                   <div>Mary Thompson (Member) - PIN: 7777</div>
                   <div>Pastor Michael Johnson (Admin) - PIN: 1234</div>
