@@ -90,6 +90,8 @@ export const events = pgTable("events", {
   churchId: varchar("church_id").references(() => churches.id).notNull(),
   createdById: varchar("created_by_id").references(() => users.id).notNull(),
   isActive: boolean("is_active").default(true),
+  isSiteWide: boolean("is_site_wide").default(false), // Allow church admins to push events across all churches
+  isFeatured: boolean("is_featured").default(false), // Mark events as featured for carousel display
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

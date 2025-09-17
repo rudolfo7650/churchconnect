@@ -55,6 +55,8 @@ export interface IStorage {
   getEventsByChurch(churchId: string): Promise<Event[]>;
   getEvent(id: string): Promise<Event | undefined>;
   createEvent(event: InsertEvent): Promise<Event>;
+  getCommunityEvents(excludeChurchId: string): Promise<Event[]>;
+  getFeaturedEvents(): Promise<Event[]>;
   registerForEvent(eventId: string, userId: string): Promise<EventRegistration>;
   registerForEventWithPayment(eventId: string, userId: string, paymentIntentId?: string, amountPaid?: number): Promise<EventRegistration>;
   getEventRegistrations(eventId: string): Promise<number>;
@@ -191,6 +193,31 @@ export class DatabaseStorage implements IStorage {
   async createEvent(eventData: InsertEvent): Promise<Event> {
     const [event] = await db.insert(events).values(eventData).returning();
     return event;
+  }
+
+  async getCommunityEvents(excludeChurchId: string): Promise<Event[]> {
+    return await db
+      .select()
+      .from(events)
+      .where(and(
+        eq(events.isActive, true),
+        eq(events.isSiteWide, true),
+        sql`${events.churchId} != ${excludeChurchId}` // Exclude user's own church
+      ))
+      .orderBy(desc(events.startTime))
+      .limit(10); // Limit to prevent overwhelming display
+  }
+
+  async getFeaturedEvents(): Promise<Event[]> {
+    return await db
+      .select()
+      .from(events)
+      .where(and(
+        eq(events.isActive, true),
+        eq(events.isFeatured, true)
+      ))
+      .orderBy(desc(events.startTime))
+      .limit(8); // Limit for carousel display
   }
 
   async registerForEvent(eventId: string, userId: string): Promise<EventRegistration> {

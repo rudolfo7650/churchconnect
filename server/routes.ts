@@ -233,6 +233,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get site-wide community events from other churches
+  app.get('/api/events/community', requireAuth, async (req: any, res) => {
+    try {
+      const communityEvents = await storage.getCommunityEvents(req.churchId);
+      res.json(communityEvents);
+    } catch (error) {
+      console.error('Get community events error:', error);
+      res.status(500).json({ message: 'Failed to get community events' });
+    }
+  });
+
+  // Get featured events for carousel display
+  app.get('/api/events/featured', requireAuth, async (req: any, res) => {
+    try {
+      const featuredEvents = await storage.getFeaturedEvents();
+      res.json(featuredEvents);
+    } catch (error) {
+      console.error('Get featured events error:', error);
+      res.status(500).json({ message: 'Failed to get featured events' });
+    }
+  });
+
   app.post('/api/events', requireAuth, async (req: any, res) => {
     try {
       const eventData = insertEventSchema.parse(req.body);
