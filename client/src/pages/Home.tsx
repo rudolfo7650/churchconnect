@@ -20,8 +20,41 @@ type Event = {
   category: string;
 };
 
+type User = {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  churchId: string;
+};
+
+type Church = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  website: string;
+  description: string;
+};
+
 export default function Home() {
   const [featuredIndex, setFeaturedIndex] = useState(0);
+  
+  // Fetch user data
+  const { data: user } = useQuery<User>({
+    queryKey: ['/api/auth/user'],
+    retry: false
+  });
+
+  // Fetch all churches and find the user's church
+  const { data: churches } = useQuery<Church[]>({
+    queryKey: ['/api/churches'],
+    retry: false
+  });
+
+  // Find the user's church from the list
+  const church = churches?.find(c => c.id === user?.churchId);
 
   // Fetch community events from other churches
   const { data: communityEvents = [], isLoading: communityLoading } = useQuery<Event[]>({
@@ -124,7 +157,7 @@ export default function Home() {
                 Welcome back, John! 
               </h1>
               <p className="text-muted-foreground">
-                Stay connected with Grace Community Church
+                Stay connected with {church?.name || 'your church'}
               </p>
             </div>
             <div className="flex gap-4">
