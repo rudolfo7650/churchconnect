@@ -5,19 +5,24 @@ import { LiveStreamContainer } from "@/components/LiveStreamContainer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Users, MessageCircle, Plus, ChevronLeft, ChevronRight, Globe, MapPin, DollarSign } from "lucide-react";
+import { Calendar, Users, MessageCircle, Plus, ChevronLeft, ChevronRight, Globe, MapPin, DollarSign, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { useState } from "react";
+import { Link } from "wouter";
 
 type Event = {
   id: string;
   title: string;
   description: string;
   date: string;
+  startTime: string;
+  endTime?: string;
   location: string;
+  category: string;
+  maxAttendees?: number;
   ticketPrice?: string;
   imageUrl?: string;
-  category: string;
 };
 
 type User = {
@@ -56,15 +61,33 @@ export default function Home() {
   // Find the user's church from the list
   const church = churches?.find(c => c.id === user?.churchId);
 
+  // Fetch church events
+  const { data: events = [], isLoading: eventsLoading, error: eventsError } = useQuery<Event[]>({
+    queryKey: ['/api/events'],
+    retry: false
+  });
+
   // Fetch community events from other churches
-  const { data: communityEvents = [], isLoading: communityLoading } = useQuery<Event[]>({
+  const { data: communityEvents = [], isLoading: communityLoading, error: communityError } = useQuery<Event[]>({
     queryKey: ['/api/events/community'],
     retry: false
   });
 
   // Fetch featured events for carousel
-  const { data: featuredEvents = [], isLoading: featuredLoading } = useQuery<Event[]>({
+  const { data: featuredEvents = [], isLoading: featuredLoading, error: featuredError } = useQuery<Event[]>({
     queryKey: ['/api/events/featured'],
+    retry: false
+  });
+
+  // Fetch announcements
+  const { data: announcements = [], isLoading: announcementsLoading, error: announcementsError } = useQuery<any[]>({
+    queryKey: ['/api/announcements'],
+    retry: false
+  });
+
+  // Fetch prayer requests
+  const { data: prayerRequests = [], isLoading: prayerRequestsLoading, error: prayerRequestsError } = useQuery<any[]>({
+    queryKey: ['/api/prayer-requests'],
     retry: false
   });
 
@@ -77,97 +100,77 @@ export default function Home() {
     setFeaturedIndex((prev) => (prev - 1 + featuredEvents.length) % Math.max(1, featuredEvents.length));
   };
 
-  // todo: remove mock functionality - replace with real API data
-  const mockEvents = [
-    {
-      id: "1",
-      title: "Sunday Service",
-      date: "Dec 17, 2024",
-      time: "10:00 AM - 11:30 AM",
-      location: "Main Sanctuary",
-      description: "Join us for worship and fellowship in our weekly Sunday service.",
-      attendees: 145,
-      maxAttendees: 200,
-      category: "service" as const
-    },
-    {
-      id: "2", 
-      title: "Christmas Outreach",
-      date: "Dec 20, 2024",
-      time: "9:00 AM - 3:00 PM",
-      location: "Community Center",
-      description: "Help distribute gifts and meals to families in need this Christmas.",
-      attendees: 32,
-      maxAttendees: 50,
-      category: "outreach" as const
+  // Helper function for safe time formatting
+  const formatTime = (timeString: string) => {
+    try {
+      const date = new Date(timeString);
+      return isNaN(date.getTime()) ? 'Time TBA' : date.toLocaleTimeString('en-US', { 
+        hour: 'numeric', 
+        minute: '2-digit' 
+      });
+    } catch {
+      return 'Time TBA';
     }
-  ];
+  };
 
-  const mockAnnouncements = [
-    {
-      id: "1",
-      title: "Christmas Eve Service Schedule",
-      content: "Join us for our special Christmas Eve service at 7:00 PM. Childcare will be provided for children under 5.",
-      author: "Pastor Michael",
-      createdAt: "2 days ago",
-      priority: "high" as const,
-      category: "Service"
-    },
-    {
-      id: "2",
-      title: "Youth Group Winter Camp",
-      content: "Registration is now open for our youth winter camp from Jan 15-18. Early bird pricing ends Dec 20th.",
-      author: "Sarah Johnson",
-      createdAt: "1 week ago", 
-      priority: "medium" as const,
-      category: "Youth"
-    }
-  ];
+  // Transform events data for EventCard component
+  const upcomingEvents = events.slice(0, 4).map(event => ({
+    id: event.id,
+    title: event.title,
+    date: new Date(event.date).toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'short', 
+      day: 'numeric' 
+    }),
+    time: event.startTime && event.endTime ? 
+      `${formatTime(event.startTime)} - ${formatTime(event.endTime)}` : 
+      event.startTime ? formatTime(event.startTime) : 'Time TBA',
+    location: event.location,
+    description: event.description,
+    attendees: 0, // TODO: Get real attendance data
+    maxAttendees: event.maxAttendees || 0,
+    category: event.category
+  }));
 
-  const mockPrayerRequests = [
-    {
-      id: "1",
-      title: "Healing for my mother",
-      description: "Please pray for my mother who is recovering from surgery. Pray for quick healing and strength.",
-      author: "Mary K.",
-      createdAt: "3 hours ago",
-      prayerCount: 24,
-      category: "health" as const
-    },
-    {
-      id: "2",
-      title: "Job search guidance", 
-      description: "I've been searching for work for several months. Praying for God's direction and provision.",
-      author: "Anonymous",
-      createdAt: "1 day ago",
-      prayerCount: 18,
-      isAnonymous: true,
-      category: "financial" as const
-    }
-  ];
+  // Retry functions
+  const retryEvents = () => queryClient.invalidateQueries({ queryKey: ['/api/events'] });
+  const retryAnnouncements = () => queryClient.invalidateQueries({ queryKey: ['/api/announcements'] });
+  const retryPrayerRequests = () => queryClient.invalidateQueries({ queryKey: ['/api/prayer-requests'] });
+  const retryCommunity = () => queryClient.invalidateQueries({ queryKey: ['/api/events/community'] });
+  const retryFeatured = () => queryClient.invalidateQueries({ queryKey: ['/api/events/featured'] });
 
   return (
-    <div className="space-y-8 p-6">
+    <div className="space-y-6 md:space-y-8 p-4 md:p-6 max-w-7xl mx-auto">
       {/* Welcome Section */}
       <Card>
         <CardContent className="p-6">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex-1">
               <h1 className="text-2xl font-bold font-display mb-2" data-testid="text-welcome">
-                Welcome back, John! 
+                Welcome back, {user?.fullName?.split(' ')[0] || 'Friend'}! 
               </h1>
               <p className="text-muted-foreground">
                 Stay connected with {church?.name || 'your church'}
               </p>
             </div>
-            <div className="flex gap-4">
+            <div className="flex gap-4 justify-center sm:justify-end">
               <div className="text-center">
-                <div className="text-2xl font-bold text-primary">147</div>
-                <div className="text-sm text-muted-foreground">Members</div>
+                <div className="text-2xl font-bold text-primary">
+                  {eventsLoading ? '...' : eventsError ? '—' : events.length}
+                </div>
+                <div className="text-sm text-muted-foreground">Upcoming Events</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-chart-3">3</div>
-                <div className="text-sm text-muted-foreground">Events</div>
+                <div className="text-2xl font-bold text-chart-3">
+                  {announcementsLoading ? '...' : announcementsError ? '—' : announcements.length}
+                </div>
+                <div className="text-sm text-muted-foreground">Announcements</div>
+              </div>
+              <div className="text-center">
+                <div className="text-2xl font-bold text-chart-2">
+                  {prayerRequestsLoading ? '...' : prayerRequestsError ? '—' : prayerRequests.length}
+                </div>
+                <div className="text-sm text-muted-foreground">Prayer Requests</div>
               </div>
             </div>
           </div>
@@ -175,22 +178,30 @@ export default function Home() {
       </Card>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-view-events">
-          <Calendar className="w-6 h-6" />
-          <span>View Events</span>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-view-events" asChild>
+          <Link href="/events">
+            <Calendar className="w-5 h-5 md:w-6 md:h-6" />
+            <span>View Events</span>
+          </Link>
         </Button>
-        <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-join-chat">
-          <MessageCircle className="w-6 h-6" />
-          <span>Join Chat</span>
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-join-chat" asChild>
+          <Link href="/messages">
+            <MessageCircle className="w-5 h-5 md:w-6 md:h-6" />
+            <span>Join Chat</span>
+          </Link>
         </Button>
-        <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-prayer-request">
-          <Plus className="w-6 h-6" />
-          <span>Prayer Request</span>
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-prayer-request" asChild>
+          <Link href="/events">
+            <Plus className="w-5 h-5 md:w-6 md:h-6" />
+            <span>Create Prayer</span>
+          </Link>
         </Button>
-        <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-view-shop">
-          <Users className="w-6 h-6" />
-          <span>View Shop</span>
+        <Button variant="outline" className="h-16 md:h-20 flex-col gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-view-shop" asChild>
+          <Link href="/shop">
+            <Users className="w-5 h-5 md:w-6 md:h-6" />
+            <span>View Shop</span>
+          </Link>
         </Button>
       </div>
 
@@ -380,6 +391,54 @@ export default function Home() {
         </div>
       )}
 
+      {!communityLoading && communityError && (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <Globe className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Unable to load community events</h3>
+            <p className="text-muted-foreground mb-4">Please try again later.</p>
+            <Button variant="outline" onClick={retryCommunity} className="gap-2" data-testid="button-retry-community">
+              <RefreshCw className="w-4 h-4" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!communityLoading && !communityError && communityEvents.length === 0 && (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <Globe className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-semibold mb-2">No community events</h3>
+            <p className="text-muted-foreground">Check back later for events from other churches.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {!featuredLoading && featuredError && (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <Calendar className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Unable to load featured events</h3>
+            <p className="text-muted-foreground mb-4">Please try again.</p>
+            <Button variant="outline" onClick={retryFeatured} className="gap-2" data-testid="button-retry-featured">
+              <RefreshCw className="w-4 h-4" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!featuredLoading && !featuredError && featuredEvents.length === 0 && (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <Calendar className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-semibold mb-2">No featured events</h3>
+            <p className="text-muted-foreground">Check back later for highlighted events.</p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Live Streams */}
       <LiveStreamContainer />
 
@@ -387,45 +446,162 @@ export default function Home() {
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold font-display">Upcoming Events</h2>
-          <Button variant="outline" size="sm" data-testid="button-view-all-events">
-            View All
+          <Button variant="outline" size="sm" data-testid="button-view-all-events" asChild>
+            <Link href="/events">View All</Link>
           </Button>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {mockEvents.map(event => (
-            <EventCard key={event.id} {...event} />
-          ))}
-        </div>
+        {eventsLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Card className="animate-pulse">
+              <CardContent className="p-6">
+                <div className="h-6 bg-muted rounded w-3/4 mb-4"></div>
+                <div className="h-4 bg-muted rounded w-full mb-2"></div>
+                <div className="h-4 bg-muted rounded w-2/3"></div>
+              </CardContent>
+            </Card>
+            <Card className="animate-pulse">
+              <CardContent className="p-6">
+                <div className="h-6 bg-muted rounded w-3/4 mb-4"></div>
+                <div className="h-4 bg-muted rounded w-full mb-2"></div>
+                <div className="h-4 bg-muted rounded w-2/3"></div>
+              </CardContent>
+            </Card>
+          </div>
+        ) : eventsError ? (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <Calendar className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-lg font-semibold mb-2">Unable to load events</h3>
+              <p className="text-muted-foreground mb-4">Please try again later.</p>
+              <Button variant="outline" onClick={retryEvents} className="gap-2" data-testid="button-retry-events">
+                <RefreshCw className="w-4 h-4" />
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        ) : upcomingEvents.length === 0 ? (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <Calendar className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-lg font-semibold mb-2">No upcoming events</h3>
+              <p className="text-muted-foreground">Check back later for new events from your church.</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {upcomingEvents.map((event: any) => (
+              <EventCard key={event.id} {...event} />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Recent Announcements */}
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold font-display">Announcements</h2>
-          <Button variant="outline" size="sm" data-testid="button-view-all-announcements">
-            View All
+          <Button variant="outline" size="sm" data-testid="button-view-all-announcements" asChild>
+            <Link href="/events">View All</Link>
           </Button>
         </div>
-        <div className="space-y-4">
-          {mockAnnouncements.map(announcement => (
-            <AnnouncementCard key={announcement.id} {...announcement} />
-          ))}
-        </div>
+        {announcementsLoading ? (
+          <div className="space-y-4">
+            <Card className="animate-pulse">
+              <CardContent className="p-4">
+                <div className="h-4 bg-muted rounded w-3/4 mb-2"></div>
+                <div className="h-3 bg-muted rounded w-full mb-1"></div>
+                <div className="h-3 bg-muted rounded w-2/3"></div>
+              </CardContent>
+            </Card>
+            <Card className="animate-pulse">
+              <CardContent className="p-4">
+                <div className="h-4 bg-muted rounded w-3/4 mb-2"></div>
+                <div className="h-3 bg-muted rounded w-full mb-1"></div>
+                <div className="h-3 bg-muted rounded w-2/3"></div>
+              </CardContent>
+            </Card>
+          </div>
+        ) : announcementsError ? (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <MessageCircle className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-lg font-semibold mb-2">Unable to load announcements</h3>
+              <p className="text-muted-foreground mb-4">Please try again later.</p>
+              <Button variant="outline" onClick={retryAnnouncements} className="gap-2" data-testid="button-retry-announcements">
+                <RefreshCw className="w-4 h-4" />
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        ) : announcements.length === 0 ? (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <MessageCircle className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-lg font-semibold mb-2">No announcements</h3>
+              <p className="text-muted-foreground">Check back later for updates from your church.</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            {announcements.slice(0, 3).map((announcement: any) => (
+              <AnnouncementCard key={announcement.id} {...announcement} />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Prayer Requests */}
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold font-display">Recent Prayer Requests</h2>
-          <Button variant="outline" size="sm" data-testid="button-view-all-prayers">
-            View All
+          <Button variant="outline" size="sm" data-testid="button-view-all-prayers" asChild>
+            <Link href="/events">View All</Link>
           </Button>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {mockPrayerRequests.map(request => (
-            <PrayerRequestCard key={request.id} {...request} />
-          ))}
-        </div>
+        {prayerRequestsLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Card className="animate-pulse">
+              <CardContent className="p-4">
+                <div className="h-4 bg-muted rounded w-3/4 mb-2"></div>
+                <div className="h-3 bg-muted rounded w-full mb-1"></div>
+                <div className="h-3 bg-muted rounded w-2/3"></div>
+              </CardContent>
+            </Card>
+            <Card className="animate-pulse">
+              <CardContent className="p-4">
+                <div className="h-4 bg-muted rounded w-3/4 mb-2"></div>
+                <div className="h-3 bg-muted rounded w-full mb-1"></div>
+                <div className="h-3 bg-muted rounded w-2/3"></div>
+              </CardContent>
+            </Card>
+          </div>
+        ) : prayerRequestsError ? (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <Plus className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-lg font-semibold mb-2">Unable to load prayer requests</h3>
+              <p className="text-muted-foreground mb-4">Please try again later.</p>
+              <Button variant="outline" onClick={retryPrayerRequests} className="gap-2" data-testid="button-retry-prayer-requests">
+                <RefreshCw className="w-4 h-4" />
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        ) : prayerRequests.length === 0 ? (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <Plus className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-lg font-semibold mb-2">No prayer requests</h3>
+              <p className="text-muted-foreground">Be the first to submit a prayer request.</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {prayerRequests.slice(0, 4).map((request: any) => (
+              <PrayerRequestCard key={request.id} {...request} />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
