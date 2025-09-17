@@ -18,6 +18,7 @@ type Church = {
 
 export default function Signup() {
   const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [selectedChurch, setSelectedChurch] = useState("");
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -39,6 +40,7 @@ export default function Signup() {
     try {
       const response = await apiRequest('POST', '/api/auth/register', {
         fullName,
+        email,
         churchId: selectedChurch,
         pin
       });
@@ -73,7 +75,8 @@ export default function Signup() {
     }
   };
 
-  const isFormValid = fullName && selectedChurch && pin.length === 4 && pin === confirmPin;
+  const isValidEmail = email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const isFormValid = fullName && isValidEmail && selectedChurch && pin.length === 4 && pin === confirmPin;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
@@ -106,6 +109,21 @@ export default function Signup() {
                 onChange={(e) => setFullName(e.target.value)}
                 data-testid="input-full-name"
               />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="email">Email Address</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="Enter your email address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                data-testid="input-email"
+              />
+              <p className="text-xs text-muted-foreground">
+                Used for notifications and password recovery
+              </p>
             </div>
             
             <div className="space-y-2">

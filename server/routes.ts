@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertEventSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
+import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
 
 // Initialize Stripe (only if secret key is available)
@@ -16,10 +17,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Registration route for new users
   app.post('/api/auth/register', async (req, res) => {
     try {
-      const { fullName, churchId, pin } = req.body;
+      const { fullName, email, churchId, pin } = req.body;
 
-      if (!fullName || !churchId || !pin) {
-        return res.status(400).json({ message: 'Full name, church, and PIN are required' });
+      if (!fullName || !email || !churchId || !pin) {
+        return res.status(400).json({ message: 'Full name, email, church, and PIN are required' });
+      }
+
+      // Basic email validation
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return res.status(400).json({ message: 'Please enter a valid email address' });
       }
 
       if (pin.length !== 4 || !/^\d{4}$/.test(pin)) {
@@ -35,6 +42,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create new user
       const newUser = await storage.upsertUser({
         fullName,
+        email,
         churchId,
         pin,
         role: 'member', // New users are always members
@@ -45,6 +53,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       (req as any).session.userId = newUser.id;
       (req as any).session.churchId = newUser.churchId;
       (req as any).session.userRole = newUser.role;
+
+      // Get church info for welcome email
+      const church = await storage.getChurch(churchId);
+      
+      // Send welcome email if user has email
+      if (newUser.email && church) {
+        sendWelcomeEmail(newUser.email, newUser.fullName, church.name)
+          .then(sent => {
+            if (sent) {
+              console.log(`Welcome email sent to ${newUser.email}`);
+            } else {
+              console.log(`Failed to send welcome email to ${newUser.email}`);
+            }
+          })
+          .catch(err => {
+            console.error('Welcome email error:', err);
+          });
+      }
 
       // Save session before responding
       (req as any).session.save((err: any) => {
