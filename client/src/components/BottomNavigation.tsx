@@ -38,6 +38,7 @@ const items = {
     { title: "Home", url: "/", icon: Home, shortTitle: "Home" },
     { title: "Super Admin Dashboard", url: "/super-admin", icon: Shield, shortTitle: "Admin" },
     { title: "Events", url: "/events", icon: Calendar, shortTitle: "Events" },
+    { title: "Messages", url: "/messages", icon: MessageCircle, shortTitle: "Chat" },
     { title: "Shop", url: "/shop", icon: ShoppingBag, shortTitle: "Shop" },
   ]
 };
