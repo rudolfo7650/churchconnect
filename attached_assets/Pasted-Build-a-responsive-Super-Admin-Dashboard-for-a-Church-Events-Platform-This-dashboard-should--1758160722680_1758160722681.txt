@@ -1,0 +1,62 @@
+Build a responsive **Super Admin Dashboard** for a Church Events Platform.  
+This dashboard should provide system-wide access to **Church Admin Dashboards** and **Member Dashboards** with full control features.  
+
+## Requirements
+
+### 1. Layout
+- Use a **sidebar navigation menu** for main sections.  
+- Use a **top navbar** with search, notifications, and user profile dropdown (for Super Admin).  
+- Dashboard must be **responsive** (desktop, tablet, mobile).  
+
+### 2. Sidebar Menu Items
+- **Overview** → Show platform stats: total churches, total users, active subscriptions, revenue, donations.  
+- **Churches** → View, approve/reject, suspend, or edit church details.  
+- **Church Admin Dashboards** → Ability to impersonate/login as a church admin to troubleshoot or audit.  
+- **Members** → View all members, search users, manage roles, reset accounts.  
+- **Members Dashboard Control** → Ability to preview what a member sees, override permissions if necessary.  
+- **Events** → List all events across all churches, mark featured, unpublish fraudulent events.  
+- **Donations** → View all donations, recurring status, filter by church.  
+- **Transactions** → Full transaction history (tickets, donations, subscriptions), revenue breakdown, export option.  
+- **Subscriptions** → Create/manage subscription tiers for churches (pricing, limits, features).  
+- **Payments & Plugins** → Manage active payment providers (Stripe, PayPal, Flutterwave), toggle on/off, add API keys.  
+- **Platform Settings** → Commission %, currency, global branding, email templates.  
+- **Announcements** → Send global platform announcements to all users or specific churches.  
+- **Reports & Analytics** → Graphs, charts, exportable reports of sales, donations, subscriptions, growth.  
+- **Security & Logs** → User activity logs, audit trails, fraud detection alerts.  
+
+### 3. Tabs inside Key Sections
+- **Churches**: Pending Approval | Active | Suspended | All  
+- **Members**: Active Members | Church Staff | Suspended Users  
+- **Events**: Published | Pending | Flagged | Past Events  
+- **Transactions**: Tickets | Donations | Subscriptions  
+- **Subscriptions**: Plans | Subscribed Churches | Expired/Cancelled  
+- **Payments**: Stripe | PayPal | Flutterwave | Other APIs  
+- **Reports**: Revenue | Growth | Top Churches | Top Events  
+
+### 4. Pages
+- **Dashboard Home** (overview cards + charts).  
+- **Church Management** (CRUD + approval workflows).  
+- **User Management** (search, role management, impersonate).  
+- **Event Oversight** (approve, unpublish, feature).  
+- **Financial Reports** (transactions, commission, payouts).  
+- **Subscription Management** (plans + billing status).  
+- **Payment Integrations** (multi-provider settings).  
+- **Announcements Center** (broadcast system messages).  
+- **Security Logs** (audit activity).  
+
+### 5. Functions Super Admin Must Control
+- **Church Admin Dashboard Access**: view and override church-level settings/events.  
+- **Member Dashboard Access**: preview member experience, adjust permissions.  
+- **System-wide Data**: read/write access across all churches, users, and events.  
+- **Financial Control**: commissions, payouts, refunds, API key settings.  
+- **Platform Branding & Settings**: control logos, color schemes, system emails.  
+
+### 6. Styling
+- Modern clean UI (light mode, neutral colors).  
+- Use cards and charts for overview stats.  
+- Use tables with filters and search for churches, users, and transactions.  
+- Use tabbed views inside detail pages.  
+
+---
+
+Build the **Super Admin Dashboard UI** with this layout, menus, tabs, and pages. It should be ready for integration with backend workflows and APIs.
