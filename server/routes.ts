@@ -646,10 +646,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Chat Rooms API
+  // Enhanced Chat Rooms API with Role-Based Access
   app.get('/api/chat-rooms', requireAuth, async (req: any, res) => {
     try {
-      const chatRooms = await storage.getChatRoomsByChurch(req.churchId);
+      // Use role-based access: Super Admin sees all, Church Admin sees church + admin rooms, Members see church rooms
+      const chatRooms = await storage.getChatRoomsByRole(req.userId, req.userRole, req.churchId);
       res.json(chatRooms);
     } catch (error) {
       console.error('Get chat rooms error:', error);
@@ -657,10 +658,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Legacy endpoint for backward compatibility
+  app.get('/api/chat-rooms/church/:churchId', requireAuth, async (req: any, res) => {
+    try {
+      const { churchId } = req.params;
+      const chatRooms = await storage.getChatRoomsByChurch(churchId);
+      res.json(chatRooms);
+    } catch (error) {
+      console.error('Get church chat rooms error:', error);
+      res.status(500).json({ message: 'Failed to get church chat rooms' });
+    }
+  });
+
   app.get('/api/chat-rooms/:roomId/messages', requireAuth, async (req: any, res) => {
     try {
       const { roomId } = req.params;
-      const messages = await storage.getChatMessages(roomId);
+      const messages = await storage.getEnhancedChatMessages(roomId);
       res.json(messages);
     } catch (error) {
       console.error('Get chat messages error:', error);
@@ -671,17 +684,119 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/chat-rooms/:roomId/messages', requireAuth, async (req: any, res) => {
     try {
       const { roomId } = req.params;
-      const { content } = req.body;
+      const { content, messageType = 'text', attachment } = req.body;
       
       if (!content || !content.trim()) {
         return res.status(400).json({ message: 'Message content is required' });
       }
 
-      const message = await storage.createChatMessage(req.userId, roomId, content.trim());
+      const messageData = {
+        userId: req.userId,
+        chatRoomId: roomId,
+        content: content.trim(),
+        messageType,
+        attachment,
+        status: 'sent' as const
+      };
+
+      const message = await storage.createEnhancedChatMessage(messageData);
       res.status(201).json(message);
     } catch (error) {
       console.error('Send chat message error:', error);
       res.status(500).json({ message: 'Failed to send message' });
+    }
+  });
+
+  // Enhanced Chat Room Management
+  app.post('/api/chat-rooms', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { name, description, roomType = 'general', isPrivate = false, churchId } = req.body;
+      
+      if (!name || !name.trim()) {
+        return res.status(400).json({ message: 'Room name is required' });
+      }
+
+      // Use the church ID from the authenticated user or allow super admins to specify
+      const targetChurchId = req.userRole === 'superAdmin' ? (churchId || req.churchId) : req.churchId;
+
+      const roomData = {
+        name: name.trim(),
+        description,
+        churchId: targetChurchId,
+        roomType,
+        isPrivate,
+        createdBy: req.userId,
+        isActive: true
+      };
+
+      const room = await storage.createEnhancedChatRoom(roomData);
+      
+      // Auto-join the creator to the room
+      await storage.joinChatRoom(req.userId, room.id);
+      
+      res.status(201).json(room);
+    } catch (error) {
+      console.error('Create chat room error:', error);
+      res.status(500).json({ message: 'Failed to create chat room' });
+    }
+  });
+
+  // Join/Leave Chat Room
+  app.post('/api/chat-rooms/:roomId/join', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId } = req.params;
+      await storage.joinChatRoom(req.userId, roomId);
+      res.json({ message: 'Successfully joined chat room' });
+    } catch (error) {
+      console.error('Join chat room error:', error);
+      res.status(500).json({ message: 'Failed to join chat room' });
+    }
+  });
+
+  app.post('/api/chat-rooms/:roomId/leave', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId } = req.params;
+      await storage.leaveChatRoom(req.userId, roomId);
+      res.json({ message: 'Successfully left chat room' });
+    } catch (error) {
+      console.error('Leave chat room error:', error);
+      res.status(500).json({ message: 'Failed to leave chat room' });
+    }
+  });
+
+  // User Presence and Typing Indicators
+  app.post('/api/chat-rooms/:roomId/presence', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId } = req.params;
+      const { isOnline = true, isTyping = false } = req.body;
+      
+      const presence = await storage.updateUserPresence(req.userId, roomId, isOnline, isTyping);
+      res.json(presence);
+    } catch (error) {
+      console.error('Update presence error:', error);
+      res.status(500).json({ message: 'Failed to update presence' });
+    }
+  });
+
+  app.get('/api/chat-rooms/:roomId/presence', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId } = req.params;
+      const presence = await storage.getChatRoomPresence(roomId);
+      res.json(presence);
+    } catch (error) {
+      console.error('Get presence error:', error);
+      res.status(500).json({ message: 'Failed to get presence' });
+    }
+  });
+
+  app.get('/api/chat-rooms/:roomId/typing', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId } = req.params;
+      const typingUsers = await storage.getTypingUsers(roomId);
+      res.json(typingUsers);
+    } catch (error) {
+      console.error('Get typing users error:', error);
+      res.status(500).json({ message: 'Failed to get typing users' });
     }
   });
 

@@ -230,7 +230,7 @@ export const chatRooms = pgTable("chat_rooms", {
   isActive: boolean("is_active").default(true),
   isPrivate: boolean("is_private").default(false),
   maxMembers: integer("max_members"),
-  createdById: varchar("created_by_id").references(() => users.id).notNull(),
+  createdById: varchar("created_by_id").references(() => users.id), // Nullable for existing records
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
