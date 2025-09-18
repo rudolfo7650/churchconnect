@@ -44,6 +44,12 @@ export default function AdminDashboard() {
     select: (data) => data || []
   });
 
+  // Also fetch featured events for admin management  
+  const { data: featuredEvents = [], isLoading: featuredEventsLoading } = useQuery<any[]>({
+    queryKey: ['/api/events/featured'],
+    select: (data) => data || []
+  });
+
   const { data: announcements = [], isLoading: announcementsLoading } = useQuery<any[]>({
     queryKey: ['/api/announcements'],
     select: (data) => data || []
@@ -325,16 +331,18 @@ export default function AdminDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {eventsLoading ? (
+            {eventsLoading || featuredEventsLoading ? (
               <div className="space-y-2">
                 <div className="h-4 bg-muted rounded animate-pulse" />
                 <div className="h-4 bg-muted rounded animate-pulse" />
                 <div className="h-4 bg-muted rounded animate-pulse" />
               </div>
-            ) : events.length === 0 ? (
+            ) : events.length === 0 && featuredEvents.length === 0 ? (
               <p className="text-sm text-muted-foreground">No events found</p>
             ) : (
-              events.slice(0, 5).map((event: any) => (
+              // Combine church events and featured events for admin management
+              [...events, ...featuredEvents.filter(fe => !events.some(e => e.id === fe.id))]
+                .slice(0, 5).map((event: any) => (
                 <div key={event.id} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
