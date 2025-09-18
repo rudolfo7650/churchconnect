@@ -225,13 +225,13 @@ export default function Events() {
 
       {/* Request Event Dialog */}
       <Dialog open={isRequestDialogOpen} onOpenChange={setIsRequestDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[95vw] max-w-md sm:max-w-lg md:max-w-xl max-h-[85vh] overflow-y-auto mx-auto">
           <DialogHeader>
             <DialogTitle>Request an Event</DialogTitle>
             <DialogDescription>Submit a request for a new church event</DialogDescription>
           </DialogHeader>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleEventRequestSubmit)} className="space-y-4">
+            <form onSubmit={form.handleSubmit(handleEventRequestSubmit)} className="space-y-4 px-2">
               <FormField
                 control={form.control}
                 name="title"
@@ -283,7 +283,7 @@ export default function Events() {
                     <FormControl>
                       <Textarea 
                         placeholder="Describe the event details..."
-                        className="min-h-[80px]"
+                        className="min-h-[80px] resize-none"
                         {...field} 
                         data-testid="textarea-event-description"
                       />
@@ -293,7 +293,7 @@ export default function Events() {
                 )}
               />
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
                   name="preferredDate"
@@ -359,7 +359,7 @@ export default function Events() {
                     <FormControl>
                       <Textarea 
                         placeholder="Any additional information..."
-                        className="min-h-[60px]"
+                        className="min-h-[60px] resize-none"
                         {...field} 
                         data-testid="textarea-event-notes"
                       />
@@ -369,7 +369,7 @@ export default function Events() {
                 )}
               />
 
-              <div className="flex gap-2 pt-4">
+              <div className="flex flex-col sm:flex-row gap-3 pt-4">
                 <Button
                   type="button"
                   variant="outline"
