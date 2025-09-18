@@ -570,6 +570,14 @@ export const accessLogs = pgTable("access_logs", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// User favorites table
+export const userFavorites = pgTable("user_favorites", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  eventId: varchar("event_id").references(() => events.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [unique().on(table.userId, table.eventId)]);
+
 // Zod schemas for new tables
 export const insertMilestoneSchema = createInsertSchema(milestones).omit({
   id: true,
@@ -587,6 +595,11 @@ export const insertAccessLogSchema = createInsertSchema(accessLogs).omit({
   createdAt: true,
 });
 
+export const insertUserFavoriteSchema = createInsertSchema(userFavorites).omit({
+  id: true,
+  createdAt: true,
+});
+
 // New types for birthday & anniversary management
 export type Milestone = typeof milestones.$inferSelect;
 export type InsertMilestone = z.infer<typeof insertMilestoneSchema>;
@@ -596,6 +609,9 @@ export type InsertTicket = z.infer<typeof insertTicketSchema>;
 
 export type AccessLog = typeof accessLogs.$inferSelect;
 export type InsertAccessLog = z.infer<typeof insertAccessLogSchema>;
+
+export type UserFavorite = typeof userFavorites.$inferSelect;
+export type InsertUserFavorite = z.infer<typeof insertUserFavoriteSchema>;
 
 // Additional validation schemas for API endpoints
 export const updateUserProfileSchema = z.object({
