@@ -97,7 +97,7 @@ export default function Messages() {
   // Edit message mutation
   const editMessageMutation = useMutation({
     mutationFn: async ({ messageId, content }: { messageId: string; content: string }) => {
-      const result = await apiRequest('PUT', `/api/messages/${messageId}`, { content });
+      const result = await apiRequest('PUT', `/api/chat-rooms/${activeChat}/messages/${messageId}`, { content });
       
       // Broadcast message edit via WebSocket
       if (webSocket.isConnected && webSocket.isAuthenticated) {
@@ -123,7 +123,7 @@ export default function Messages() {
   // Delete message mutation
   const deleteMessageMutation = useMutation({
     mutationFn: async (messageId: string) => {
-      const result = await apiRequest('DELETE', `/api/messages/${messageId}`);
+      const result = await apiRequest('DELETE', `/api/chat-rooms/${activeChat}/messages/${messageId}`);
       
       // Broadcast message deletion via WebSocket
       if (webSocket.isConnected && webSocket.isAuthenticated) {
@@ -135,8 +135,10 @@ export default function Messages() {
       
       return result;
     },
-    onSuccess: () => {
+    onSuccess: (_, messageId) => {
       queryClient.invalidateQueries({ queryKey: ['/api/chat-rooms', activeChat, 'messages'] });
+      // Also remove from real-time messages state to ensure immediate UI update
+      setRealTimeMessages(prev => prev.filter(msg => msg.id !== messageId));
       toast({ title: "Message deleted" });
     },
     onError: (error) => {

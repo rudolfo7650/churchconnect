@@ -685,7 +685,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
-  app.post('/api/chat-rooms/:roomId/messages', requireAuth, async (req: any, res) => {
+  app.post('/api/chat-rooms/:roomId/messages', requireAuth, upload.single('file'), async (req: any, res) => {
     try {
       const { roomId } = req.params;
       const { content, messageType = 'text', attachment } = req.body;
