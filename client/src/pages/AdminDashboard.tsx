@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { LiveStreamManager } from "@/components/LiveStreamManager";
+import { MapsIntegration } from "@/components/MapsIntegration";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useState } from "react";
@@ -417,9 +418,17 @@ export default function AdminDashboard() {
                         <ImageIcon className="w-4 h-4 text-blue-500" />
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(event.date).toLocaleDateString()} • {event.location}
-                    </p>
+                    <div className="text-xs text-muted-foreground space-y-1">
+                      <p>{new Date(event.date).toLocaleDateString()}</p>
+                      <div className="flex items-center justify-between">
+                        <span>{event.location}</span>
+                        <MapsIntegration 
+                          address={event.location} 
+                          variant="link" 
+                          title="Directions"
+                        />
+                      </div>
+                    </div>
                   </div>
                   <div className="flex gap-1">
                     <Button 
