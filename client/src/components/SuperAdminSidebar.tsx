@@ -110,7 +110,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
 
         {/* Church Management Section */}
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-3">
+          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-2">
             Church Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -120,7 +120,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
 
         {/* User Management Section */}
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-3">
+          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-2">
             User Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -130,7 +130,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
 
         {/* Financial Section */}
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-3">
+          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-2">
             Financial Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -140,7 +140,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
 
         {/* System Section */}
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-3">
+          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-2">
             System Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
