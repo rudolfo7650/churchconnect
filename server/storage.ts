@@ -13,6 +13,8 @@ import {
   eventRegistrations,
   donations,
   transactions,
+  subscriptionPlans,
+  churchSubscriptions,
   liveStreams,
   liveStreamViewers,
   type User,
@@ -37,7 +39,11 @@ import {
   type InsertLiveStream,
   type LiveStreamViewer,
   type Donation,
-  type Transaction
+  type Transaction,
+  type SubscriptionPlan,
+  type ChurchSubscription,
+  type InsertSubscriptionPlan,
+  type InsertChurchSubscription
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, count, sql } from "drizzle-orm";
@@ -126,6 +132,14 @@ export interface IStorage {
   getAllTransactions(): Promise<Transaction[]>;
   getDonationsByChurch(churchId: string): Promise<Donation[]>;
   getTransactionsByChurch(churchId: string): Promise<Transaction[]>;
+  
+  // Subscription management operations
+  getAllSubscriptionPlans(): Promise<SubscriptionPlan[]>;
+  getAllChurchSubscriptions(): Promise<ChurchSubscription[]>;
+  createSubscriptionPlan(plan: InsertSubscriptionPlan): Promise<SubscriptionPlan>;
+  updateSubscriptionPlan(planId: string, updates: Partial<InsertSubscriptionPlan>): Promise<SubscriptionPlan>;
+  deleteSubscriptionPlan(planId: string): Promise<void>;
+  updateChurchSubscription(subscriptionId: string, updates: Partial<InsertChurchSubscription>): Promise<ChurchSubscription>;
 
   // Analytics operations (Super Admin)
   getGlobalAnalytics(): Promise<any>;
@@ -857,6 +871,53 @@ export class DatabaseStorage implements IStorage {
       .from(transactions)
       .where(eq(transactions.churchId, churchId))
       .orderBy(desc(transactions.createdAt));
+  }
+
+  // Subscription management operations
+  async getAllSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+    return await db
+      .select()
+      .from(subscriptionPlans)
+      .orderBy(desc(subscriptionPlans.createdAt));
+  }
+
+  async getAllChurchSubscriptions(): Promise<ChurchSubscription[]> {
+    return await db
+      .select()
+      .from(churchSubscriptions)
+      .orderBy(desc(churchSubscriptions.createdAt));
+  }
+
+  async createSubscriptionPlan(plan: InsertSubscriptionPlan): Promise<SubscriptionPlan> {
+    const [newPlan] = await db
+      .insert(subscriptionPlans)
+      .values(plan)
+      .returning();
+    return newPlan;
+  }
+
+  async updateSubscriptionPlan(planId: string, updates: Partial<InsertSubscriptionPlan>): Promise<SubscriptionPlan> {
+    const [updatedPlan] = await db
+      .update(subscriptionPlans)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(subscriptionPlans.id, planId))
+      .returning();
+    return updatedPlan;
+  }
+
+  async deleteSubscriptionPlan(planId: string): Promise<void> {
+    await db
+      .delete(subscriptionPlans)
+      .where(eq(subscriptionPlans.id, planId));
+  }
+
+  async updateChurchSubscription(subscriptionId: string, updates: Partial<InsertChurchSubscription>): Promise<ChurchSubscription> {
+    const [updatedSubscription] = await db
+      .update(churchSubscriptions)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(churchSubscriptions.id, subscriptionId))
+      .returning();
+    return updatedSubscription;
   }
 }
 

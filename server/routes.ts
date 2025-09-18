@@ -1325,6 +1325,70 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Subscription management endpoints (super admin only)
+  app.get('/api/super-admin/subscription-plans', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const plans = await storage.getAllSubscriptionPlans();
+      res.json(plans);
+    } catch (error) {
+      console.error('Get all subscription plans error:', error);
+      res.status(500).json({ message: 'Failed to get subscription plans' });
+    }
+  });
+
+  app.get('/api/super-admin/church-subscriptions', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const subscriptions = await storage.getAllChurchSubscriptions();
+      res.json(subscriptions);
+    } catch (error) {
+      console.error('Get all church subscriptions error:', error);
+      res.status(500).json({ message: 'Failed to get church subscriptions' });
+    }
+  });
+
+  app.post('/api/super-admin/subscription-plans', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const plan = await storage.createSubscriptionPlan(req.body);
+      res.json(plan);
+    } catch (error) {
+      console.error('Create subscription plan error:', error);
+      res.status(500).json({ message: 'Failed to create subscription plan' });
+    }
+  });
+
+  app.patch('/api/super-admin/subscription-plans/:planId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { planId } = req.params;
+      const plan = await storage.updateSubscriptionPlan(planId, req.body);
+      res.json(plan);
+    } catch (error) {
+      console.error('Update subscription plan error:', error);
+      res.status(500).json({ message: 'Failed to update subscription plan' });
+    }
+  });
+
+  app.delete('/api/super-admin/subscription-plans/:planId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { planId } = req.params;
+      await storage.deleteSubscriptionPlan(planId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Delete subscription plan error:', error);
+      res.status(500).json({ message: 'Failed to delete subscription plan' });
+    }
+  });
+
+  app.patch('/api/super-admin/church-subscriptions/:subscriptionId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { subscriptionId } = req.params;
+      const subscription = await storage.updateChurchSubscription(subscriptionId, req.body);
+      res.json(subscription);
+    } catch (error) {
+      console.error('Update church subscription error:', error);
+      res.status(500).json({ message: 'Failed to update church subscription' });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;

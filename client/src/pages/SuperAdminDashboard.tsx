@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -43,13 +45,25 @@ import {
   Play,
   Pause
 } from "lucide-react";
-import type { User, Church, InsertChurch, Event, Donation, Transaction } from "@shared/schema";
+import type { 
+  User, 
+  Church, 
+  InsertChurch, 
+  Event, 
+  Donation, 
+  Transaction,
+  SubscriptionPlan,
+  ChurchSubscription,
+  InsertSubscriptionPlan,
+  InsertChurchSubscription
+} from "@shared/schema";
 import { insertChurchSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
 type EventTab = 'all' | 'active' | 'inactive' | 'featured';
 type FinancialTab = 'donations' | 'transactions' | 'analytics';
+type SubscriptionTab = 'plans' | 'subscriptions' | 'analytics';
 
 export default function SuperAdminDashboard() {
   const { toast } = useToast();
@@ -75,6 +89,13 @@ export default function SuperAdminDashboard() {
   const [transactionSearchQuery, setTransactionSearchQuery] = useState('');
   const [donationTypeFilter, setDonationTypeFilter] = useState<string>('all');
   const [transactionTypeFilter, setTransactionTypeFilter] = useState<string>('all');
+  
+  // Subscription management state
+  const [subscriptionTab, setSubscriptionTab] = useState<SubscriptionTab>('plans');
+  const [planSearchQuery, setPlanSearchQuery] = useState('');
+  const [subscriptionSearchQuery, setSubscriptionSearchQuery] = useState('');
+  const [planStatusFilter, setPlanStatusFilter] = useState<string>('all');
+  const [subscriptionStatusFilter, setSubscriptionStatusFilter] = useState<string>('all');
 
   // Add Church form
   const form = useForm<InsertChurch>({
@@ -489,6 +510,17 @@ export default function SuperAdminDashboard() {
     select: (data) => data || []
   });
 
+  // Subscription queries
+  const { data: subscriptionPlans = [], isLoading: plansLoading } = useQuery<SubscriptionPlan[]>({
+    queryKey: ['/api/super-admin/subscription-plans'],
+    select: (data) => data || []
+  });
+
+  const { data: churchSubscriptions = [], isLoading: subscriptionsLoading } = useQuery<ChurchSubscription[]>({
+    queryKey: ['/api/super-admin/church-subscriptions'],
+    select: (data) => data || []
+  });
+
   const { data: globalActivity = [] } = useQuery<Array<{
     id: string;
     action: string;
@@ -674,6 +706,53 @@ export default function SuperAdminDashboard() {
 
     return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [transactions, transactionTypeFilter, transactionSearchQuery]);
+
+  // Filtered subscription data
+  const filteredSubscriptionPlans = useMemo(() => {
+    let filtered = subscriptionPlans;
+
+    // Filter by status
+    if (planStatusFilter !== 'all') {
+      filtered = filtered.filter(plan => 
+        planStatusFilter === 'active' ? plan.isActive : !plan.isActive
+      );
+    }
+
+    // Filter by search query
+    if (planSearchQuery) {
+      return filtered.filter(plan => 
+        plan.name?.toLowerCase().includes(planSearchQuery.toLowerCase()) ||
+        plan.description?.toLowerCase().includes(planSearchQuery.toLowerCase()) ||
+        plan.price?.toString().includes(planSearchQuery)
+      );
+    }
+
+    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [subscriptionPlans, planStatusFilter, planSearchQuery]);
+
+  const filteredChurchSubscriptions = useMemo(() => {
+    let filtered = churchSubscriptions;
+
+    // Filter by status
+    if (subscriptionStatusFilter !== 'all') {
+      filtered = filtered.filter(subscription => subscription.status === subscriptionStatusFilter);
+    }
+
+    // Filter by search query
+    if (subscriptionSearchQuery) {
+      return filtered.filter(subscription => {
+        const church = churches.find(c => c.id === subscription.churchId);
+        const plan = subscriptionPlans.find(p => p.id === subscription.planId);
+        return (
+          church?.name?.toLowerCase().includes(subscriptionSearchQuery.toLowerCase()) ||
+          plan?.name?.toLowerCase().includes(subscriptionSearchQuery.toLowerCase()) ||
+          subscription.stripeSubscriptionId?.toLowerCase().includes(subscriptionSearchQuery.toLowerCase())
+        );
+      });
+    }
+
+    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [churchSubscriptions, subscriptionStatusFilter, subscriptionSearchQuery, churches, subscriptionPlans]);
 
   // Get counts for badges based on real data
   const inactiveChurchCount = churches.filter(c => !c.isActive).length;
@@ -1957,6 +2036,331 @@ export default function SuperAdminDashboard() {
     </div>
   );
 
+  // Subscription Management sections renderer
+  const renderSubscriptions = () => (
+    <div className="space-y-6">
+      {/* Subscription Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold" data-testid="heading-subscription-management">Subscription Management</h2>
+          <p className="text-muted-foreground">Manage subscription plans and church subscriptions</p>
+        </div>
+      </div>
+
+      {/* Subscription Tabs */}
+      <div className="border-b">
+        {(['plans', 'subscriptions', 'analytics'] as SubscriptionTab[]).map((tab) => (
+          <Button
+            key={tab}
+            variant="ghost"
+            className={`mr-4 ${subscriptionTab === tab 
+              ? 'border-b-2 border-primary text-primary' 
+              : 'text-muted-foreground'
+            }`}
+            onClick={() => setSubscriptionTab(tab)}
+            data-testid={`button-subscription-tab-${tab}`}
+          >
+            {tab === 'plans' && 'Plans'}
+            {tab === 'subscriptions' && 'Church Subscriptions'}
+            {tab === 'analytics' && 'Analytics'}
+          </Button>
+        ))}
+      </div>
+
+      {/* Subscription Content */}
+      <div className="space-y-6">
+        {subscriptionTab === 'plans' && (
+          <>
+            {/* Plans Controls */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="flex-1 relative">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search plans by name, description, or price..."
+                  value={planSearchQuery}
+                  onChange={(e) => setPlanSearchQuery(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-plans"
+                />
+              </div>
+              <Select value={planStatusFilter} onValueChange={setPlanStatusFilter}>
+                <SelectTrigger className="w-48" data-testid="select-plan-status-filter">
+                  <Filter className="mr-2 h-4 w-4" />
+                  <SelectValue placeholder="Filter by status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button data-testid="button-add-plan">
+                <Plus className="mr-2 h-4 w-4" />
+                Add Plan
+              </Button>
+            </div>
+
+            {/* Plans Table */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Subscription Plans ({filteredSubscriptionPlans.length})</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {plansLoading ? (
+                  <div className="space-y-4">
+                    {[...Array(3)].map((_, i) => (
+                      <Skeleton key={i} className="h-16 w-full" />
+                    ))}
+                  </div>
+                ) : filteredSubscriptionPlans.length === 0 ? (
+                  <div className="text-center py-8" data-testid="empty-state-plans">
+                    <CreditCard className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
+                    <h3 className="text-lg font-semibold">No subscription plans found</h3>
+                    <p className="text-muted-foreground">Create your first subscription plan to get started.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Plan Name</TableHead>
+                          <TableHead>Description</TableHead>
+                          <TableHead>Price</TableHead>
+                          <TableHead>Billing</TableHead>
+                          <TableHead>Limits</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredSubscriptionPlans.map((plan) => (
+                          <TableRow key={plan.id} data-testid={`row-plan-${plan.id}`}>
+                            <TableCell>
+                              <div className="font-medium">{plan.name}</div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="max-w-xs truncate text-sm text-muted-foreground">
+                                {plan.description || 'No description'}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-mono">${plan.price}/{plan.billingInterval}</div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline">
+                                {plan.billingInterval === 'monthly' ? 'Monthly' : 'Yearly'}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="text-sm">
+                                {plan.maxMembers && <div>Members: {plan.maxMembers}</div>}
+                                {plan.maxEvents && <div>Events: {plan.maxEvents}</div>}
+                                {plan.maxStorage && <div>Storage: {plan.maxStorage}MB</div>}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={plan.isActive ? "default" : "secondary"}>
+                                {plan.isActive ? 'Active' : 'Inactive'}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <Button size="sm" variant="outline" data-testid={`button-edit-plan-${plan.id}`}>
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button size="sm" variant="outline">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {subscriptionTab === 'subscriptions' && (
+          <>
+            {/* Church Subscriptions Controls */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="flex-1 relative">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by church name, plan, or Stripe ID..."
+                  value={subscriptionSearchQuery}
+                  onChange={(e) => setSubscriptionSearchQuery(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-subscriptions"
+                />
+              </div>
+              <Select value={subscriptionStatusFilter} onValueChange={setSubscriptionStatusFilter}>
+                <SelectTrigger className="w-48" data-testid="select-subscription-status-filter">
+                  <Filter className="mr-2 h-4 w-4" />
+                  <SelectValue placeholder="Filter by status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="past_due">Past Due</SelectItem>
+                  <SelectItem value="canceled">Canceled</SelectItem>
+                  <SelectItem value="unpaid">Unpaid</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Church Subscriptions Table */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Church Subscriptions ({filteredChurchSubscriptions.length})</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {subscriptionsLoading ? (
+                  <div className="space-y-4">
+                    {[...Array(3)].map((_, i) => (
+                      <Skeleton key={i} className="h-16 w-full" />
+                    ))}
+                  </div>
+                ) : filteredChurchSubscriptions.length === 0 ? (
+                  <div className="text-center py-8" data-testid="empty-state-subscriptions">
+                    <Building2 className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
+                    <h3 className="text-lg font-semibold">No subscriptions found</h3>
+                    <p className="text-muted-foreground">Church subscriptions will appear here once created.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Church</TableHead>
+                          <TableHead>Plan</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Current Period</TableHead>
+                          <TableHead>Stripe ID</TableHead>
+                          <TableHead>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredChurchSubscriptions.map((subscription) => {
+                          const church = churches.find(c => c.id === subscription.churchId);
+                          const plan = subscriptionPlans.find(p => p.id === subscription.planId);
+                          return (
+                            <TableRow key={subscription.id} data-testid={`row-subscription-${subscription.id}`}>
+                              <TableCell>
+                                <div className="font-medium">{church?.name || 'Unknown Church'}</div>
+                                <div className="text-sm text-muted-foreground">{church?.location || ''}</div>
+                              </TableCell>
+                              <TableCell>
+                                <div className="font-medium">{plan?.name || 'Unknown Plan'}</div>
+                                <div className="text-sm text-muted-foreground">${plan?.price || '0'}/{plan?.billingInterval || 'monthly'}</div>
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={
+                                  subscription.status === 'active' ? "default" :
+                                  subscription.status === 'past_due' ? "destructive" :
+                                  subscription.status === 'canceled' ? "secondary" : "outline"
+                                }>
+                                  {subscription.status}
+                                </Badge>
+                              </TableCell>
+                              <TableCell>
+                                <div className="text-sm">
+                                  {subscription.currentPeriodStart && subscription.currentPeriodEnd && (
+                                    <>
+                                      <div>Start: {new Date(subscription.currentPeriodStart).toLocaleDateString()}</div>
+                                      <div>End: {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</div>
+                                    </>
+                                  )}
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <div className="font-mono text-xs">
+                                  {subscription.stripeSubscriptionId || 'Not set'}
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex items-center gap-2">
+                                  <Button size="sm" variant="outline" data-testid={`button-manage-subscription-${subscription.id}`}>
+                                    <Edit className="h-4 w-4" />
+                                  </Button>
+                                  <Button size="sm" variant="outline">
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {subscriptionTab === 'analytics' && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Subscription Analytics Cards */}
+            <Card data-testid="card-total-plans">
+              <CardHeader>
+                <CardTitle>Total Plans</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{subscriptionPlans.length}</div>
+                <p className="text-xs text-muted-foreground">
+                  {subscriptionPlans.filter(p => p.isActive).length} active
+                </p>
+              </CardContent>
+            </Card>
+            <Card data-testid="card-active-subscriptions">
+              <CardHeader>
+                <CardTitle>Active Subscriptions</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  {churchSubscriptions.filter(s => s.status === 'active').length}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {churchSubscriptions.length} total
+                </p>
+              </CardContent>
+            </Card>
+            <Card data-testid="card-monthly-revenue">
+              <CardHeader>
+                <CardTitle>Est. Monthly Revenue</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  ${churchSubscriptions
+                    .filter(s => s.status === 'active')
+                    .reduce((total, sub) => {
+                      const plan = subscriptionPlans.find(p => p.id === sub.planId);
+                      if (!plan) return total;
+                      const monthlyPrice = plan.billingInterval === 'yearly' 
+                        ? parseFloat(plan.price) / 12 
+                        : parseFloat(plan.price);
+                      return total + monthlyPrice;
+                    }, 0)
+                    .toFixed(2)
+                  }
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  From active subscriptions
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
@@ -1976,7 +2380,7 @@ export default function SuperAdminDashboard() {
       case 'transactions':
         return renderFinancial();
       case 'subscriptions':
-        return renderPlaceholder('Subscription Management', 'Create/manage subscription tiers for churches (pricing, limits, features)');
+        return renderSubscriptions();
       case 'payments':
         return renderPlaceholder('Payments & Plugins', 'Manage active payment providers (Stripe, PayPal, Flutterwave)');
       case 'platform-settings':
