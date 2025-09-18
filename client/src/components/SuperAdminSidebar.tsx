@@ -10,7 +10,8 @@ import {
   Settings, 
   Megaphone, 
   BarChart3, 
-  Shield
+  Shield,
+  Wrench
 } from "lucide-react";
 
 import {
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/sidebar";
 
 // Tab types for different sections
-export type ActiveTab = 'overview' | 'churches' | 'church-admins' | 'members' | 'member-control' | 'events' | 'donations' | 'transactions' | 'subscriptions' | 'payments' | 'platform-settings' | 'announcements' | 'reports' | 'security';
+export type ActiveTab = 'overview' | 'churches' | 'church-admins' | 'members' | 'member-control' | 'events' | 'donations' | 'transactions' | 'subscriptions' | 'payments' | 'platform-settings' | 'announcements' | 'reports' | 'security' | 'system-tools';
 
 interface SuperAdminSidebarProps {
   activeTab: ActiveTab;
@@ -50,7 +51,8 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
     { id: 'platform-settings', icon: Settings, label: 'Platform Settings', badge: null },
     { id: 'announcements', icon: Megaphone, label: 'Announcements', badge: null },
     { id: 'reports', icon: BarChart3, label: 'Reports & Analytics', badge: null },
-    { id: 'security', icon: Shield, label: 'Security & Logs', badge: null }
+    { id: 'security', icon: Shield, label: 'Security & Logs', badge: null },
+    { id: 'system-tools', icon: Wrench, label: 'System Tools', badge: null }
   ];
 
   return (

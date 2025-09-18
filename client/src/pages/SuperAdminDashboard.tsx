@@ -44,8 +44,25 @@ import {
   Calendar,
   Star,
   Play,
-  Pause
-, Edit2, TestTube, Trash2 } from "lucide-react";
+  Pause,
+  Edit2, 
+  TestTube, 
+  Trash2,
+  Wrench,
+  Settings2,
+  Server,
+  Monitor,
+  Database,
+  ToggleLeft,
+  ToggleRight,
+  FileText,
+  Megaphone,
+  AlertCircle,
+  Globe,
+  Palette,
+  Clock,
+  HardDrive
+} from "lucide-react";
 import type { 
   User, 
   Church, 
@@ -73,6 +90,7 @@ export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [churchTab, setChurchTab] = useState<ChurchTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [systemToolsTab, setSystemToolsTab] = useState<'maintenance' | 'announcements' | 'logs' | 'settings' | 'monitoring' | 'moderation' | 'backup' | 'features'>('maintenance');
   const [addChurchDialogOpen, setAddChurchDialogOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   
@@ -2817,9 +2835,641 @@ export default function SuperAdminDashboard() {
         return renderPlaceholder('Reports & Analytics', 'Graphs, charts, exportable reports of sales, donations, subscriptions');
       case 'security':
         return renderPlaceholder('Security & Logs', 'User activity logs, audit trails, fraud detection alerts');
+      case 'system-tools':
+        return renderSystemTools();
       default:
         return renderPlaceholder('Unknown Section', 'This section does not exist');
     }
+  };
+
+  // System Tools Panel with comprehensive operational controls
+  const renderSystemTools = () => {
+    const systemToolsTabs = [
+      { id: 'maintenance', label: 'Maintenance', icon: AlertTriangle },
+      { id: 'announcements', label: 'Announcements', icon: Megaphone },
+      { id: 'logs', label: 'Audit Logs', icon: FileText },
+      { id: 'settings', label: 'Global Settings', icon: Settings2 },
+      { id: 'monitoring', label: 'Monitoring', icon: Monitor },
+      { id: 'moderation', label: 'Moderation', icon: Shield },
+      { id: 'backup', label: 'Backup & Restore', icon: HardDrive },
+      { id: 'features', label: 'Feature Toggles', icon: ToggleLeft }
+    ];
+
+    const renderSystemToolsContent = () => {
+      switch (systemToolsTab) {
+        case 'maintenance':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5" />
+                  Maintenance Mode
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold">Site Under Maintenance</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Enable to show maintenance message to all users
+                    </p>
+                  </div>
+                  <Switch data-testid="switch-maintenance-mode" />
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label>Scheduled Start Time</Label>
+                    <Input type="datetime-local" data-testid="input-maintenance-start" />
+                  </div>
+                  <div>
+                    <Label>Scheduled End Time</Label>
+                    <Input type="datetime-local" data-testid="input-maintenance-end" />
+                  </div>
+                </div>
+                
+                <div>
+                  <Label>Maintenance Message</Label>
+                  <Textarea 
+                    placeholder="We are currently performing maintenance. Please check back later."
+                    data-testid="textarea-maintenance-message"
+                  />
+                </div>
+                
+                <div>
+                  <Label>Whitelisted IPs (for testing)</Label>
+                  <Textarea 
+                    placeholder="192.168.1.1&#10;10.0.0.1"
+                    data-testid="textarea-whitelist-ips"
+                  />
+                </div>
+                
+                <Button data-testid="button-save-maintenance">
+                  Save Maintenance Settings
+                </Button>
+              </CardContent>
+            </Card>
+          );
+
+        case 'announcements':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Megaphone className="w-5 h-5" />
+                  Platform-wide Announcements
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div>
+                  <Label>Announcement Title</Label>
+                  <Input placeholder="Important Platform Update" data-testid="input-announcement-title" />
+                </div>
+                
+                <div>
+                  <Label>Message</Label>
+                  <Textarea 
+                    placeholder="Your announcement message here..."
+                    data-testid="textarea-announcement-message"
+                  />
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label>Target Audience</Label>
+                    <Select>
+                      <SelectTrigger data-testid="select-announcement-audience">
+                        <SelectValue placeholder="Select audience" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Users</SelectItem>
+                        <SelectItem value="churches">All Churches</SelectItem>
+                        <SelectItem value="admins">Church Admins Only</SelectItem>
+                        <SelectItem value="members">Members Only</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div>
+                    <Label>Priority Level</Label>
+                    <Select>
+                      <SelectTrigger data-testid="select-announcement-priority">
+                        <SelectValue placeholder="Select priority" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                        <SelectItem value="urgent">Urgent</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                
+                <div>
+                  <Label>Schedule for Later (Optional)</Label>
+                  <Input type="datetime-local" data-testid="input-announcement-schedule" />
+                </div>
+                
+                <div className="flex gap-2">
+                  <Button data-testid="button-send-announcement">
+                    Send Now
+                  </Button>
+                  <Button variant="outline" data-testid="button-schedule-announcement">
+                    Schedule
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          );
+
+        case 'logs':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileText className="w-5 h-5" />
+                  Audit Logs
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex gap-4">
+                  <Input 
+                    placeholder="Search logs..." 
+                    className="flex-1"
+                    data-testid="input-search-logs"
+                  />
+                  <Select>
+                    <SelectTrigger className="w-48" data-testid="select-log-type">
+                      <SelectValue placeholder="Log type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Actions</SelectItem>
+                      <SelectItem value="login">Logins</SelectItem>
+                      <SelectItem value="payment">Payments</SelectItem>
+                      <SelectItem value="admin">Admin Actions</SelectItem>
+                      <SelectItem value="error">Errors</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Timestamp</TableHead>
+                      <TableHead>User</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead>Details</TableHead>
+                      <TableHead>IP Address</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell className="text-sm">2025-09-18 08:56:00</TableCell>
+                      <TableCell>System Admin</TableCell>
+                      <TableCell>Login</TableCell>
+                      <TableCell>Super admin dashboard access</TableCell>
+                      <TableCell>192.168.1.100</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+                
+                <div className="flex gap-2">
+                  <Button variant="outline" data-testid="button-export-logs">
+                    <Download className="w-4 h-4 mr-2" />
+                    Export Logs
+                  </Button>
+                  <Button variant="outline" data-testid="button-clear-logs">
+                    Clear Old Logs
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          );
+
+        case 'settings':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Settings2 className="w-5 h-5" />
+                  Global Settings
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <h3 className="font-semibold">Branding</h3>
+                    <div>
+                      <Label>Platform Logo</Label>
+                      <Input type="file" accept="image/*" data-testid="input-platform-logo" />
+                    </div>
+                    <div>
+                      <Label>Primary Color</Label>
+                      <Input type="color" defaultValue="#3b82f6" data-testid="input-primary-color" />
+                    </div>
+                    <div>
+                      <Label>Default Font</Label>
+                      <Select>
+                        <SelectTrigger data-testid="select-default-font">
+                          <SelectValue placeholder="Select font" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="inter">Inter</SelectItem>
+                          <SelectItem value="roboto">Roboto</SelectItem>
+                          <SelectItem value="poppins">Poppins</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-4">
+                    <h3 className="font-semibold">System Defaults</h3>
+                    <div>
+                      <Label>Default Currency</Label>
+                      <Select>
+                        <SelectTrigger data-testid="select-default-currency">
+                          <SelectValue placeholder="Select currency" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="USD">USD ($)</SelectItem>
+                          <SelectItem value="EUR">EUR (€)</SelectItem>
+                          <SelectItem value="GBP">GBP (£)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label>Default Timezone</Label>
+                      <Select>
+                        <SelectTrigger data-testid="select-default-timezone">
+                          <SelectValue placeholder="Select timezone" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="UTC">UTC</SelectItem>
+                          <SelectItem value="America/New_York">Eastern Time</SelectItem>
+                          <SelectItem value="America/Chicago">Central Time</SelectItem>
+                          <SelectItem value="America/Los_Angeles">Pacific Time</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label>Commission Rate (%)</Label>
+                      <Input type="number" placeholder="5" data-testid="input-commission-rate" />
+                    </div>
+                  </div>
+                </div>
+                
+                <Button data-testid="button-save-global-settings">
+                  Save Global Settings
+                </Button>
+              </CardContent>
+            </Card>
+          );
+
+        case 'monitoring':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Monitor className="w-5 h-5" />
+                  System Monitoring
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Card>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm text-muted-foreground">API Uptime</p>
+                          <p className="text-2xl font-bold text-green-600">99.9%</p>
+                        </div>
+                        <CheckCircle className="w-8 h-8 text-green-600" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm text-muted-foreground">Error Rate</p>
+                          <p className="text-2xl font-bold text-red-600">0.1%</p>
+                        </div>
+                        <AlertCircle className="w-8 h-8 text-red-600" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm text-muted-foreground">Response Time</p>
+                          <p className="text-2xl font-bold text-blue-600">245ms</p>
+                        </div>
+                        <Activity className="w-8 h-8 text-blue-600" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+                
+                <div>
+                  <h3 className="font-semibold mb-4">Recent Errors</h3>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Time</TableHead>
+                        <TableHead>Service</TableHead>
+                        <TableHead>Error</TableHead>
+                        <TableHead>Count</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow>
+                        <TableCell>08:55:00</TableCell>
+                        <TableCell>Payment API</TableCell>
+                        <TableCell>Connection timeout</TableCell>
+                        <TableCell>3</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+                
+                <div className="flex gap-2">
+                  <Button data-testid="button-restart-services">
+                    Restart Services
+                  </Button>
+                  <Button variant="outline" data-testid="button-view-detailed-logs">
+                    View Detailed Logs
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          );
+
+        case 'moderation':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Shield className="w-5 h-5" />
+                  Content Moderation
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex gap-4">
+                  <Select>
+                    <SelectTrigger className="w-48" data-testid="select-content-type">
+                      <SelectValue placeholder="Content type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Content</SelectItem>
+                      <SelectItem value="events">Events</SelectItem>
+                      <SelectItem value="announcements">Announcements</SelectItem>
+                      <SelectItem value="streams">Live Streams</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  
+                  <Select>
+                    <SelectTrigger className="w-48" data-testid="select-moderation-status">
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="flagged">Flagged</SelectItem>
+                      <SelectItem value="approved">Approved</SelectItem>
+                      <SelectItem value="suspended">Suspended</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Content</TableHead>
+                      <TableHead>Church</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell>Sunday Service Live Stream</TableCell>
+                      <TableCell>Holy Trinity Cathedral</TableCell>
+                      <TableCell>Live Stream</TableCell>
+                      <TableCell>
+                        <Badge variant="secondary">Flagged</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="outline" data-testid="button-approve-content">
+                            Approve
+                          </Button>
+                          <Button size="sm" variant="destructive" data-testid="button-suspend-content">
+                            Suspend
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          );
+
+        case 'backup':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <HardDrive className="w-5 h-5" />
+                  Backup & Restore
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="font-semibold mb-4">Create Backup</h3>
+                    <div className="space-y-4">
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" id="backup-database" defaultChecked />
+                        <Label htmlFor="backup-database">Database</Label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <input type="checkbox" id="backup-files" defaultChecked />
+                        <Label htmlFor="backup-files">Files & Media</Label>
+                      </div>
+                      <Button data-testid="button-create-backup">
+                        Create Backup Now
+                      </Button>
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <h3 className="font-semibold mb-4">Backup History</h3>
+                    <div className="space-y-2">
+                      <div className="flex justify-between items-center p-2 border rounded">
+                        <div>
+                          <p className="text-sm font-medium">2025-09-18 08:00:00</p>
+                          <p className="text-xs text-muted-foreground">Full backup (2.4 GB)</p>
+                        </div>
+                        <Button size="sm" variant="outline" data-testid="button-restore-backup">
+                          Restore
+                        </Button>
+                      </div>
+                      <div className="flex justify-between items-center p-2 border rounded">
+                        <div>
+                          <p className="text-sm font-medium">2025-09-17 08:00:00</p>
+                          <p className="text-xs text-muted-foreground">Full backup (2.3 GB)</p>
+                        </div>
+                        <Button size="sm" variant="outline" data-testid="button-restore-backup-2">
+                          Restore
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                  <h4 className="font-semibold text-yellow-800 mb-2">⚠️ Restore Warning</h4>
+                  <p className="text-sm text-yellow-700">
+                    Restoring a backup will overwrite all current data. This action cannot be undone.
+                    Please ensure you have a recent backup before proceeding.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          );
+
+        case 'features':
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ToggleLeft className="w-5 h-5" />
+                  Feature Toggles
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-4 border rounded">
+                    <div>
+                      <h3 className="font-semibold">Donations</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Allow churches to accept donations through the platform
+                      </p>
+                    </div>
+                    <Switch defaultChecked data-testid="toggle-donations" />
+                  </div>
+                  
+                  <div className="flex items-center justify-between p-4 border rounded">
+                    <div>
+                      <h3 className="font-semibold">Event Ticketing</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Enable paid event tickets and registration
+                      </p>
+                    </div>
+                    <Switch defaultChecked data-testid="toggle-ticketing" />
+                  </div>
+                  
+                  <div className="flex items-center justify-between p-4 border rounded">
+                    <div>
+                      <h3 className="font-semibold">Live Streaming</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Allow churches to broadcast live streams
+                      </p>
+                    </div>
+                    <Switch defaultChecked data-testid="toggle-streaming" />
+                  </div>
+                  
+                  <div className="flex items-center justify-between p-4 border rounded">
+                    <div>
+                      <h3 className="font-semibold">Church Subscriptions</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Enable subscription plans for churches
+                      </p>
+                    </div>
+                    <Switch defaultChecked data-testid="toggle-subscriptions" />
+                  </div>
+                  
+                  <div className="flex items-center justify-between p-4 border rounded">
+                    <div>
+                      <h3 className="font-semibold">Community Events</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Allow cross-church event visibility
+                      </p>
+                    </div>
+                    <Switch defaultChecked data-testid="toggle-community" />
+                  </div>
+                </div>
+                
+                <Button data-testid="button-save-feature-toggles">
+                  Save Feature Settings
+                </Button>
+              </CardContent>
+            </Card>
+          );
+
+        default:
+          return (
+            <div className="text-center py-8">
+              <p className="text-muted-foreground">Select a system tool from the tabs above</p>
+            </div>
+          );
+      }
+    };
+
+    return (
+      <div className="space-y-6">
+        {/* System Tools Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold font-display">System Tools</h2>
+            <p className="text-muted-foreground">
+              Comprehensive operational controls for platform-wide management
+            </p>
+          </div>
+          
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" data-testid="button-system-health">
+              <Activity className="w-4 h-4 mr-2" />
+              Health Check
+            </Button>
+            <Button variant="outline" size="sm" data-testid="button-system-logs">
+              <FileText className="w-4 h-4 mr-2" />
+              System Logs
+            </Button>
+          </div>
+        </div>
+
+        {/* System Tools Tabs */}
+        <div className="border-b">
+          <nav className="flex space-x-8 overflow-x-auto">
+            {systemToolsTabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setSystemToolsTab(tab.id as any)}
+                className={`flex items-center gap-2 py-2 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
+                  systemToolsTab === tab.id
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-muted-foreground hover:text-foreground hover:border-gray-300'
+                }`}
+                data-testid={`tab-${tab.id}`}
+              >
+                <tab.icon className="w-4 h-4" />
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        {/* System Tools Content */}
+        <div className="min-h-[600px]">
+          {renderSystemToolsContent()}
+        </div>
+      </div>
+    );
   };
 
   const sidebarStyle = {
