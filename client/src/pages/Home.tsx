@@ -8,7 +8,7 @@ import { MapsIntegration, QuickDirectionsButton } from "@/components/MapsIntegra
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Users, MessageCircle, Plus, ChevronLeft, ChevronRight, Globe, MapPin, DollarSign, RefreshCw, Cake, Heart } from "lucide-react";
+import { Calendar, Users, MessageCircle, Plus, Globe, MapPin, DollarSign, RefreshCw, Cake, Heart } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { useState, useEffect } from "react";
@@ -112,14 +112,6 @@ export default function Home() {
     retry: false
   });
 
-  // Handle featured events carousel navigation
-  const nextFeatured = () => {
-    setFeaturedIndex((prev) => (prev + 1) % Math.max(1, featuredEvents.length));
-  };
-
-  const prevFeatured = () => {
-    setFeaturedIndex((prev) => (prev - 1 + featuredEvents.length) % Math.max(1, featuredEvents.length));
-  };
 
   // Auto-play functionality for featured events carousel
   useEffect(() => {
@@ -343,34 +335,12 @@ export default function Home() {
         </div>
       ) : featuredEvents.length > 0 && (
         <div>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-primary" />
-              <h2 className="text-xl font-semibold font-display">Featured Events</h2>
-              <Badge variant="outline" className="text-xs">
-                Highlighted across churches
-              </Badge>
-            </div>
-            <div className="flex gap-2">
-              <Button 
-                variant="outline" 
-                size="icon" 
-                onClick={prevFeatured}
-                disabled={featuredEvents.length <= 1}
-                data-testid="button-featured-prev"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button 
-                variant="outline" 
-                size="icon" 
-                onClick={nextFeatured}
-                disabled={featuredEvents.length <= 1}
-                data-testid="button-featured-next"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
+          <div className="flex items-center gap-2 mb-4">
+            <Calendar className="w-5 h-5 text-primary" />
+            <h2 className="text-xl font-semibold font-display">Featured Events</h2>
+            <Badge variant="outline" className="text-xs">
+              Highlighted across churches
+            </Badge>
           </div>
           <div className="relative overflow-hidden">
             <div 
