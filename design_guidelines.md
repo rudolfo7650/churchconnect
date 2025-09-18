@@ -1,106 +1,125 @@
-# Church Member App Design Guidelines
+# Church Events Platform Super Admin Dashboard Design Guidelines
 
-## Design Approach: Hybrid (Reference + System)
-**Primary Reference**: Modern church platforms like Church Center, YouVersion, and Subsplash
-**Design System**: Material Design 3 with custom church-focused adaptations
-**Rationale**: Church apps require both trustworthy utility (member management, donations) and emotional connection (community, worship)
+## Design Approach: Design System Focused
+**Primary System**: Material Design 3 with enterprise dashboard adaptations
+**Reference Inspiration**: Linear, Notion, and modern SaaS admin platforms
+**Rationale**: Super Admin requires maximum efficiency, data density, and professional credibility for platform-wide management
 
 ## Core Design Principles
-- **Trust & Accessibility**: Clean, readable interfaces that serve all age groups
-- **Community Focus**: Warm, welcoming aesthetics that foster connection
-- **Spiritual Reverence**: Respectful use of space and calming color palettes
-- **Multi-generational Appeal**: Simple navigation with clear visual hierarchy
+- **Administrative Authority**: Clean, professional interface that conveys system control
+- **Data-First Design**: Information hierarchy optimized for quick scanning and decision-making
+- **Scalable Architecture**: Consistent patterns that work across all management contexts
+- **Operational Efficiency**: Minimal cognitive load with clear action paths
 
 ## Color Palette
 ### Primary Colors
-- **Light Mode**: 220 20% 25% (Deep navy blue for trust and stability)
-- **Dark Mode**: 220 15% 85% (Soft light blue-gray)
+- **Light Mode**: 220 25% 20% (Professional navy for authority and trust)
+- **Dark Mode**: 220 15% 88% (Crisp light blue-gray)
 
-### Secondary/Accent Colors
-- **Warm Accent**: 25 45% 65% (Warm terracotta for community warmth)
-- **Success**: 140 40% 45% (Muted green for positive actions)
-- **Warning**: 35 65% 55% (Warm amber for gentle alerts)
+### System Colors
+- **Success**: 140 45% 40% (Muted forest green for confirmations)
+- **Warning**: 35 60% 50% (Professional amber for alerts)
+- **Error**: 0 50% 50% (Controlled red for critical issues)
+- **Info**: 200 40% 50% (Calm blue for informational states)
 
-### Background Treatments
-- **Light Mode**: Soft warm whites (45 25% 98%) with subtle cream undertones
-- **Dark Mode**: Deep navy-grays (220 15% 8%) for comfortable evening reading
-- **Gradient Usage**: Subtle vertical gradients in hero sections, transitioning from primary to 10% lighter
+### Background & Surface
+- **Light Mode**: 0 0% 98% (Pure whites with subtle warm undertone)
+- **Dark Mode**: 220 15% 6% (Deep charcoal for comfortable extended use)
+- **Cards/Surfaces**: Elevated with subtle shadows, no gradients
 
 ## Typography
-**Primary Font**: Inter (Google Fonts) - excellent readability across devices
-**Heading Font**: Poppins (Google Fonts) - friendly yet professional for headings
-**Font Hierarchy**:
-- Display: Poppins 600 (32-48px)
-- Headings: Poppins 500 (20-28px)
-- Body: Inter 400 (16px)
-- Caption: Inter 400 (14px)
+**Primary**: Inter (Google Fonts) - optimal for data-heavy interfaces
+**Accent**: Poppins 500 for section headings only
+**Hierarchy**:
+- Page Titles: Poppins 500 (24px)
+- Section Headers: Inter 600 (18px)
+- Data Labels: Inter 500 (14px)
+- Body/Data: Inter 400 (14px)
 
 ## Layout System
-**Spacing Scale**: Tailwind units of 2, 4, 6, 8, 12, 16
-- **Micro spacing**: p-2, m-2 (8px) for tight elements
-- **Standard spacing**: p-4, m-4 (16px) for most components
-- **Section spacing**: p-8, m-8 (32px) for major sections
-- **Large spacing**: p-12, m-12 (48px) for page-level separation
+**Spacing Scale**: Tailwind units of 2, 4, 6, 8, 12
+- **Component spacing**: p-2, m-2 (8px) for tight table/form elements
+- **Card padding**: p-4, p-6 (16px, 24px) for content containers
+- **Section gaps**: gap-6, gap-8 (24px, 32px) between major sections
+- **Page margins**: p-8, p-12 (32px, 48px) for outer containers
 
 ## Component Library
 
-### Navigation
-- **Top Navigation**: Clean header with church logo, user avatar, notifications
-- **Bottom Navigation** (Mobile): 4-5 primary tabs with icons (Home, Events, Chat, Shop, Profile)
-- **Sidebar** (Desktop Admin): Collapsible with grouped menu items
+### Navigation Architecture
+- **Sidebar**: Fixed left navigation (280px desktop) with grouped menu sections
+  - Platform Overview, Churches, Users, Events, Payments, Settings
+  - Collapsible groups with icons and badges for notifications
+  - User profile section at bottom with role indicator
 
-### Cards & Content
-- **Event Cards**: Rounded corners (8px), subtle shadows, image headers with overlay text
-- **Announcement Cards**: Full-width with left accent border in primary color
-- **Prayer Request Cards**: Minimal design with discrete action buttons
+### Data Management Components
+- **Tables**: Dense data tables with sortable headers, row actions, bulk operations
+- **Cards**: Information cards for summary metrics and quick actions
+- **Filters**: Top-bar filter panels with dropdowns and search fields
+- **Modals**: Overlay dialogs for forms and confirmations
 
-### Forms & Inputs
-- **Input Style**: Material Design 3 outlined inputs with floating labels
-- **Buttons**: 
-  - Primary: Filled with primary color
-  - Secondary: Outlined with primary border
-  - Tertiary: Text-only for less important actions
+### Forms & Controls
+- **Inputs**: Material outlined style with floating labels
+- **Buttons**:
+  - Primary: Filled (primary color) for main actions
+  - Secondary: Outlined for alternative actions
+  - Tertiary: Ghost for low-priority actions
+- **Tables**: Zebra striping, hover states, selection checkboxes
 
-### Data Displays
-- **Lists**: Clean rows with dividers, icons for categories
-- **Calendar**: Month/week views with event dots in primary color
-- **Analytics** (Admin): Card-based metrics with subtle color coding
+### Status & Feedback
+- **Badges**: Pill-shaped status indicators with semantic colors
+- **Progress**: Linear progress bars for bulk operations
+- **Alerts**: Toast notifications for system feedback
+- **Empty States**: Centered layouts with actionable next steps
 
-## Role-Specific Design Adaptations
+## Dashboard Sections
 
-### Member App
-- **Warm, Community-Focused**: Softer shadows, rounded elements
-- **Content-First**: Large readable text, generous spacing
-- **Visual Hierarchy**: Clear distinction between different content types
+### Overview Dashboard
+- **Metrics Grid**: 4-column card layout with key platform statistics
+- **Recent Activity**: Timeline-style feed of important platform events
+- **Quick Actions**: Prominent buttons for common administrative tasks
 
-### Church Admin Dashboard
-- **Professional Efficiency**: Tighter spacing, more data density
-- **Action-Oriented**: Prominent CTAs for content creation
-- **Status Indicators**: Clear visual feedback for content states
+### Entity Management (Churches/Users/Events)
+- **List Views**: Comprehensive tables with search, filter, and sort capabilities
+- **Detail Views**: Sidebar panels or full-page forms for entity editing
+- **Bulk Operations**: Multi-select with batch action toolbar
 
-### Super Admin Dashboard
-- **Data-Dense**: Tables and metrics take precedence
-- **Systematic**: Consistent patterns across all management interfaces
-- **Overview-Focused**: Dashboard widgets for quick insights
+### Platform Settings
+- **Configuration Panels**: Grouped settings with clear section dividers
+- **System Health**: Real-time status indicators and diagnostic information
+
+## Professional Data Design
+
+### Tables & Lists
+- **Row Height**: Comfortable 56px minimum for touch and visual scanning
+- **Column Width**: Auto-sizing with minimum widths for data integrity
+- **Actions**: Right-aligned icon buttons with consistent spacing
+- **Selection**: Checkbox column with header select-all functionality
+
+### Information Hierarchy
+- **Primary Data**: Bold or medium weight for key identifiers
+- **Secondary Data**: Regular weight for supporting information
+- **Meta Data**: Smaller size and muted color for timestamps and IDs
+
+## Responsive Behavior
+- **Desktop**: Full sidebar + main content area
+- **Tablet**: Collapsible sidebar with overlay on mobile breakpoints
+- **Mobile**: Bottom sheet navigation with simplified table views
 
 ## Images & Media
-- **Hero Images**: Not prominent - focus on community photos in smaller card formats
-- **Event Images**: 16:9 aspect ratio cards with subtle overlay gradients
-- **Profile Pictures**: Circular with soft border in secondary color
-- **Church Logos**: Prominent in navigation, respectful sizing
-- **Content Images**: Rounded corners, consistent aspect ratios
+**Minimal Image Usage**: No hero images or decorative graphics
+- **Profile Images**: Small circular avatars (32px) in tables and headers
+- **Church Logos**: Thumbnail size (40px) in church management sections
+- **System Icons**: Consistent icon family (Heroicons) throughout interface
 
-## Accessibility & Interaction
-- **Touch Targets**: Minimum 44px for all interactive elements
-- **Focus States**: Clear keyboard navigation with primary color outline
-- **Dark Mode**: Consistent implementation across all role interfaces
-- **Loading States**: Skeleton screens matching content structure
-- **Error States**: Gentle messaging with warm accent color highlights
+## Interaction States
+- **Loading**: Skeleton screens matching table/card structures
+- **Empty States**: Centered with illustration placeholders and clear CTAs
+- **Error Boundaries**: Professional error messages with recovery options
+- **Success Confirmations**: Subtle toast notifications, no page disruption
 
-## Animations
-**Minimal Approach**: Subtle page transitions and micro-interactions only
-- **Page Transitions**: Gentle fade-ins (200ms)
-- **Form Feedback**: Soft success/error animations
-- **Loading**: Simple skeleton screens, no spinners
+## Performance Considerations
+- **Pagination**: Table pagination with configurable page sizes
+- **Virtual Scrolling**: For large data sets exceeding 100 rows
+- **Lazy Loading**: Progressive data loading for complex views
 
-This design creates a trustworthy, accessible platform that serves both the spiritual and practical needs of church communities while maintaining professional admin functionality.
+This design creates a powerful, professional administrative interface optimized for platform management efficiency while maintaining visual consistency with the broader church platform ecosystem.

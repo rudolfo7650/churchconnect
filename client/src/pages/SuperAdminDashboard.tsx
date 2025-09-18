@@ -1,293 +1,311 @@
+import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { LiveStreamManager } from "@/components/LiveStreamManager";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { Input } from "@/components/ui/input";
+import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
+import { SuperAdminSidebar, type ActiveTab } from "@/components/SuperAdminSidebar";
 import { 
-  Building, 
+  SidebarProvider,
+  SidebarTrigger,
+  SidebarInset
+} from "@/components/ui/sidebar";
+import { 
+  Building2, 
   Users, 
-  Calendar, 
-  ShoppingBag, 
-  TrendingUp,
-  Plus,
-  Shield,
-  Globe,
-  Activity,
-  Tv,
-  Edit,
-  Trash2,
-  Eye,
-  Settings,
-  BarChart3,
+  CreditCard, 
   DollarSign,
-  Database,
-  Mail,
-  RefreshCw,
+  TrendingUp,
+  Activity,
   CheckCircle,
-  XCircle,
-  AlertTriangle
+  AlertTriangle,
+  Search, 
+  Bell,
+  RefreshCw,
+  Plus,
+  Eye,
+  Edit,
+  MoreHorizontal,
+  Filter,
+  Download,
+  Shield
 } from "lucide-react";
+import type { User, Church } from "@shared/schema";
+
+type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 
 export default function SuperAdminDashboard() {
   const { toast } = useToast();
-  const [selectedChurch, setSelectedChurch] = useState<any>(null);
-  const [addChurchDialogOpen, setAddChurchDialogOpen] = useState(false);
-  const [newChurchData, setNewChurchData] = useState({
-    name: '',
-    address: '',
-    phone: '',
-    email: '',
-    website: '',
-    description: ''
-  });
-  // Fetch real data for global dashboard using super admin endpoints
-  const { data: globalAnalytics, isLoading: analyticsLoading, error: analyticsError } = useQuery<any>({
+  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
+  const [churchTab, setChurchTab] = useState<ChurchTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Fetch data for different sections with proper types
+  const { data: globalAnalytics, isLoading: analyticsLoading } = useQuery<{
+    totalUsers: number;
+    totalChurches: number;
+    activeSubscriptions: number;
+    monthlyRevenue: number;
+    platformUptime: string;
+  }>({
     queryKey: ['/api/super-admin/analytics'],
-    select: (data) => data || {}
+    select: (data) => data || {
+      totalUsers: 0,
+      totalChurches: 0,
+      activeSubscriptions: 0,
+      monthlyRevenue: 0,
+      platformUptime: '99.9%'
+    }
   });
 
-  const { data: globalActivity = [], isLoading: activityLoading } = useQuery<any[]>({
+  const { data: churches = [], isLoading: churchesLoading } = useQuery<Church[]>({
+    queryKey: ['/api/super-admin/churches'],
+    select: (data) => data || []
+  });
+
+  const { data: globalActivity = [] } = useQuery<Array<{
+    id: string;
+    action: string;
+    time: string;
+    type: string;
+  }>>({
     queryKey: ['/api/super-admin/activity'],
     select: (data) => data || []
   });
 
-  const { data: churches = [], isLoading: churchesLoading, error: churchesError } = useQuery<any[]>({
-    queryKey: ['/api/super-admin/churches'],
-    select: (data) => data || []
-  });
-  // Real global statistics from analytics API
-  const globalStats = [
-    { 
-      label: "Total Churches", 
-      value: analyticsLoading ? "..." : (globalAnalytics?.totalChurches || churches.length), 
-      change: "+" + Math.floor((globalAnalytics?.totalChurches || churches.length) * 0.1), 
-      icon: Building,
-      color: "text-blue-500",
-      testId: "total-churches"
-    },
-    { 
-      label: "Total Users", 
-      value: analyticsLoading ? "..." : (globalAnalytics?.totalUsers || "0"), 
-      change: "+" + Math.floor((globalAnalytics?.totalUsers || 0) * 0.05), 
-      icon: Users,
-      color: "text-green-500",
-      testId: "total-users"
-    },
-    { 
-      label: "Global Events", 
-      value: analyticsLoading ? "..." : (globalAnalytics?.totalEvents || "0"), 
-      change: "+" + Math.floor((globalAnalytics?.totalEvents || 0) * 0.15), 
-      icon: Calendar,
-      color: "text-purple-500",
-      testId: "global-events"
-    },
-    { 
-      label: "Platform Uptime", 
-      value: analyticsLoading ? "..." : (globalAnalytics?.platformUptime || "99.9%"), 
-      change: "Stable", 
-      icon: Activity,
-      color: "text-emerald-500",
-      testId: "platform-uptime"
+  // Filter churches based on tab and search
+  const filteredChurches = useMemo(() => {
+    let filtered = churches;
+
+    // Filter by tab
+    switch (churchTab) {
+      case 'active':
+        filtered = filtered.filter(c => c.isActive);
+        break;
+      case 'suspended':
+        filtered = filtered.filter(c => !c.isActive);
+        break;
+      case 'pending':
+        // For now, assuming pending churches are inactive ones recently created
+        filtered = filtered.filter(c => !c.isActive);
+        break;
+      case 'all':
+      default:
+        // No filtering
+        break;
     }
-  ];
 
-  // Church management mutations using super admin endpoints
-  const addChurchMutation = useMutation({
-    mutationFn: async (churchData: any) => {
-      return apiRequest('POST', '/api/super-admin/churches', churchData);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/churches'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/churches'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
-      toast({
-        title: "Success",
-        description: "Church added successfully!",
-      });
-      setAddChurchDialogOpen(false);
-      setNewChurchData({ name: '', address: '', phone: '', email: '', website: '', description: '' });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to add church",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const toggleChurchStatusMutation = useMutation({
-    mutationFn: async ({ churchId, isActive }: { churchId: string; isActive: boolean }) => {
-      return apiRequest('PATCH', `/api/super-admin/churches/${churchId}/status`, { isActive });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/churches'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/churches'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
-      toast({
-        title: "Success",
-        description: "Church status updated successfully!",
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to update church status",
-        variant: "destructive",
-      });
-    },
-  });
-
-
-  const handleAddChurch = () => {
-    if (!newChurchData.name || !newChurchData.email) {
-      toast({
-        title: "Error",
-        description: "Church name and email are required",
-        variant: "destructive",
-      });
-      return;
+    // Filter by search query
+    if (searchQuery) {
+      filtered = filtered.filter(c => 
+        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (c.email && c.email.toLowerCase().includes(searchQuery.toLowerCase()))
+      );
     }
-    addChurchMutation.mutate(newChurchData);
-  };
 
-  const handleToggleChurchStatus = (church: any) => {
-    toggleChurchStatusMutation.mutate({
-      churchId: church.id,
-      isActive: !church.isActive
+    return filtered;
+  }, [churches, churchTab, searchQuery]);
+
+  // Get counts for badges based on real data
+  const inactiveChurchCount = churches.filter(c => !c.isActive).length;
+
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
+    queryClient.invalidateQueries({ queryKey: ['/api/super-admin/churches'] });
+    queryClient.invalidateQueries({ queryKey: ['/api/super-admin/activity'] });
+    toast({
+      title: "Refreshed",
+      description: "Dashboard data has been updated."
     });
   };
 
-  return (
-    <div className="space-y-6 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold font-display flex items-center gap-2" data-testid="text-page-title">
-            <Shield className="w-6 h-6" />
-            App Manager Dashboard
-          </h1>
-          <p className="text-muted-foreground">
-            Global overview and management of all churches
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Dialog open={addChurchDialogOpen} onOpenChange={setAddChurchDialogOpen}>
-            <DialogTrigger asChild>
-              <Button data-testid="button-add-church">
-                <Plus className="w-4 h-4 mr-2" />
-                Add Church
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle>Add New Church</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="church-name">Church Name *</Label>
-                  <Input
-                    id="church-name"
-                    value={newChurchData.name}
-                    onChange={(e) => setNewChurchData({...newChurchData, name: e.target.value})}
-                    placeholder="Enter church name"
-                    data-testid="input-church-name"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="church-email">Email *</Label>
-                  <Input
-                    id="church-email"
-                    type="email"
-                    value={newChurchData.email}
-                    onChange={(e) => setNewChurchData({...newChurchData, email: e.target.value})}
-                    placeholder="church@example.com"
-                    data-testid="input-church-email"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="church-address">Address</Label>
-                  <Input
-                    id="church-address"
-                    value={newChurchData.address}
-                    onChange={(e) => setNewChurchData({...newChurchData, address: e.target.value})}
-                    placeholder="Church address"
-                    data-testid="input-church-address"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button 
-                    onClick={handleAddChurch}
-                    disabled={addChurchMutation.isPending}
-                    data-testid="button-confirm-add-church"
-                  >
-                    {addChurchMutation.isPending ? "Adding..." : "Add Church"}
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    onClick={() => {
-                      setAddChurchDialogOpen(false);
-                      setNewChurchData({ name: '', address: '', phone: '', email: '', website: '', description: '' });
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
+  const renderOverview = () => (
+    <div className="space-y-6">
+      {/* Overview Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <Card data-testid="card-stat-total-churches">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Total Churches</p>
+                <p className="text-2xl font-bold">{analyticsLoading ? "..." : globalAnalytics?.totalChurches || churches.length}</p>
               </div>
-            </DialogContent>
-          </Dialog>
-          <Button variant="outline" data-testid="button-global-announcement">
-            <Mail className="w-4 h-4 mr-2" />
-            Global Announcement
-          </Button>
-          <Button variant="outline" data-testid="button-system-health">
-            <Database className="w-4 h-4 mr-2" />
-            System Health
-          </Button>
-        </div>
+              <Building2 className="h-8 w-8 text-blue-500" />
+            </div>
+            <div className="flex items-center pt-2">
+              <Badge variant="secondary" className="text-xs">
+                +{Math.floor((globalAnalytics?.totalChurches || churches.length) * 0.1)} this month
+              </Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-stat-total-users">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Total Users</p>
+                <p className="text-2xl font-bold">{analyticsLoading ? "..." : globalAnalytics?.totalUsers || 0}</p>
+              </div>
+              <Users className="h-8 w-8 text-green-500" />
+            </div>
+            <div className="flex items-center pt-2">
+              <Badge variant="secondary" className="text-xs">
+                +{Math.floor((globalAnalytics?.totalUsers || 0) * 0.05)} this month
+              </Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-stat-active-subscriptions">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Active Subscriptions</p>
+                <p className="text-2xl font-bold">{analyticsLoading ? "..." : globalAnalytics?.activeSubscriptions || 0}</p>
+              </div>
+              <CreditCard className="h-8 w-8 text-purple-500" />
+            </div>
+            <div className="flex items-center pt-2">
+              <Badge variant="secondary" className="text-xs">
+                +{Math.floor((globalAnalytics?.activeSubscriptions || 0) * 0.1)} this month
+              </Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-stat-monthly-revenue">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Monthly Revenue</p>
+                <p className="text-2xl font-bold">${analyticsLoading ? "..." : globalAnalytics?.monthlyRevenue || 0}</p>
+              </div>
+              <DollarSign className="h-8 w-8 text-emerald-500" />
+            </div>
+            <div className="flex items-center pt-2">
+              <Badge variant="secondary" className="text-xs">
+                +18% vs last month
+              </Badge>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {globalStats.map((stat, index) => (
-          <Card key={index} data-testid={`card-stat-${stat.testId}`}>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">{stat.label}</p>
-                  <p className="text-2xl font-bold">{stat.value}</p>
+      {/* Recent Activity & System Health */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="w-5 h-5" />
+              Recent Platform Activity
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {globalActivity.length === 0 ? (
+              <div className="text-center py-4">
+                <Activity className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                <p className="text-sm text-muted-foreground">No recent activity</p>
+              </div>
+            ) : (
+              globalActivity.slice(0, 5).map((activity) => (
+                <div key={activity.id} className="flex items-center justify-between p-3 rounded-md bg-muted/50" data-testid={`activity-${activity.id}`}>
+                  <div>
+                    <p className="text-sm font-medium">{activity.action}</p>
+                    <p className="text-xs text-muted-foreground">{activity.time}</p>
+                  </div>
+                  <Badge variant="outline" className="text-xs">{activity.type}</Badge>
                 </div>
-                <stat.icon className={`h-8 w-8 ${stat.color}`} />
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>System Health</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">Platform Uptime</span>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <Badge variant="default">{globalAnalytics?.platformUptime || "99.9%"}</Badge>
               </div>
-              <div className="flex items-center pt-2">
-                <Badge variant="secondary" className="text-xs">
-                  {stat.change} this month
-                </Badge>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">Database Status</span>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span className="text-sm font-medium">Healthy</span>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">API Response Time</span>
+              <span className="text-sm font-medium">127ms avg</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">Active Live Streams</span>
+              <span className="text-sm font-medium">0 active</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+
+  const renderChurches = () => (
+    <div className="space-y-6">
+      {/* Church Management Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold">Church Management</h2>
+          <p className="text-muted-foreground">View, approve, and manage all churches on the platform</p>
+        </div>
+        <Button data-testid="button-add-church">
+          <Plus className="w-4 h-4 mr-2" />
+          Add Church
+        </Button>
+      </div>
+
+      {/* Church Tabs */}
+      <div className="flex space-x-1 bg-muted p-1 rounded-md w-fit">
+        {(['all', 'active', 'suspended', 'pending'] as ChurchTab[]).map((tab) => (
+          <Button
+            key={tab}
+            variant={churchTab === tab ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setChurchTab(tab)}
+            className="capitalize"
+            data-testid={`tab-church-${tab}`}
+          >
+            {tab}
+            {tab === 'suspended' && inactiveChurchCount > 0 && (
+              <Badge className="ml-2 text-xs" variant="destructive">{inactiveChurchCount}</Badge>
+            )}
+          </Button>
         ))}
       </div>
 
-      {/* Churches Overview */}
+      {/* Church Table */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2">
-              <Building className="w-5 h-5" />
-              Churches Overview
+            <CardTitle>
+              Churches ({filteredChurches.length})
             </CardTitle>
-            <Button variant="outline" size="sm" data-testid="button-view-all-churches">
-              View All
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm">
+                <Filter className="w-4 h-4 mr-2" />
+                Filter
+              </Button>
+              <Button variant="outline" size="sm">
+                <Download className="w-4 h-4 mr-2" />
+                Export
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -298,152 +316,190 @@ export default function SuperAdminDashboard() {
                 <div className="h-16 bg-muted rounded animate-pulse" />
                 <div className="h-16 bg-muted rounded animate-pulse" />
               </div>
-            ) : churchesError ? (
-              <div className="text-center py-4">
-                <AlertTriangle className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
-                <p className="text-sm text-muted-foreground">Failed to load churches</p>
-              </div>
-            ) : churches.length === 0 ? (
-              <div className="text-center py-4">
-                <Building className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
-                <p className="text-sm text-muted-foreground">No churches registered yet</p>
+            ) : filteredChurches.length === 0 ? (
+              <div className="text-center py-8">
+                <Building2 className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                <p className="text-sm text-muted-foreground">
+                  {searchQuery ? `No churches found for "${searchQuery}"` : "No churches found"}
+                </p>
               </div>
             ) : (
-              churches.map((church: any) => (
-              <div 
-                key={church.id} 
-                className="flex items-center justify-between p-4 rounded-lg border"
-                data-testid={`card-church-${church.id}`}
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-medium">{church.name}</h3>
-                    {church.isActive ? (
-                      <Badge variant="default" className="text-xs">Active</Badge>
-                    ) : (
-                      <Badge variant="secondary" className="text-xs">Inactive</Badge>
-                    )}
-                  </div>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    {church.location} • {church.members} members • {church.events} active events
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" data-testid={`button-view-church-${church.id}`}>
-                    View
-                  </Button>
-                  <Button size="sm" variant="outline" data-testid={`button-manage-church-${church.id}`}>
-                    Manage
-                  </Button>
-                </div>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left p-2 font-medium">Church</th>
+                      <th className="text-left p-2 font-medium">Status</th>
+                      <th className="text-left p-2 font-medium">Location</th>
+                      <th className="text-left p-2 font-medium">Contact</th>
+                      <th className="text-right p-2 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredChurches.map((church) => (
+                      <tr key={church.id} className="border-b hover-elevate" data-testid={`row-church-${church.id}`}>
+                        <td className="p-2">
+                          <div className="flex items-center gap-3">
+                            {church.logo && (
+                              <img src={church.logo} alt={church.name} className="w-8 h-8 rounded-full" />
+                            )}
+                            <div>
+                              <p className="font-medium">{church.name}</p>
+                              <p className="text-sm text-muted-foreground">{church.description}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-2">
+                          {church.isActive ? (
+                            <Badge variant="default">Active</Badge>
+                          ) : (
+                            <Badge variant="secondary">Inactive</Badge>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          <div>
+                            {church.address && <p className="text-sm">{church.address}</p>}
+                            {church.phone && <p className="text-xs text-muted-foreground">{church.phone}</p>}
+                          </div>
+                        </td>
+                        <td className="p-2">
+                          {church.email && (
+                            <div>
+                              <p className="text-sm">{church.email}</p>
+                              {church.website && <p className="text-xs text-muted-foreground">{church.website}</p>}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          <div className="flex justify-end gap-2">
+                            <Button size="sm" variant="ghost" data-testid={`button-view-church-${church.id}`}>
+                              <Eye className="w-4 h-4" />
+                            </Button>
+                            <Button size="sm" variant="ghost" data-testid={`button-manage-church-${church.id}`}>
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <Button size="sm" variant="ghost">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              ))
             )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Live Streams Section */}
-      <div className="space-y-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Tv className="w-6 h-6" />
-          <h2 className="text-xl font-semibold">Global Live Streams</h2>
-          <Badge variant="outline">All Churches</Badge>
-        </div>
-        <LiveStreamManager />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Activity */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="w-5 h-5" />
-              Recent Global Activity
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {globalActivity.length === 0 ? (
-              <div className="text-center py-4">
-                <Activity className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
-                <p className="text-sm text-muted-foreground">No recent activity</p>
-              </div>
-            ) : (
-              globalActivity.map((activity: any) => (
-              <div key={activity.id} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
-                <div>
-                  <p className="text-sm font-medium" data-testid={`text-activity-${activity.id}`}>
-                    {activity.action}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{activity.time}</p>
-                </div>
-              </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Global Metrics */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TrendingUp className="w-5 h-5" />
-              Platform Metrics
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Platform Uptime</span>
-                <Badge variant="default">99.9%</Badge>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Active Users Today</span>
-                <span className="font-medium">1,234</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Messages Sent</span>
-                <span className="font-medium">8,456</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Shop Orders</span>
-                <span className="font-medium">156</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Live Streams Active</span>
-                <Badge variant="destructive" className="animate-pulse">3 LIVE</Badge>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Global Management Actions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-manage-churches">
-              <Building className="w-6 h-6" />
-              <span>Manage Churches</span>
-            </Button>
-            <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-global-users">
-              <Users className="w-6 h-6" />
-              <span>All Users</span>
-            </Button>
-            <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-platform-analytics">
-              <TrendingUp className="w-6 h-6" />
-              <span>Analytics</span>
-            </Button>
-            <Button variant="outline" className="h-20 flex-col gap-2" data-testid="button-system-settings">
-              <Shield className="w-6 h-6" />
-              <span>System Settings</span>
-            </Button>
           </div>
         </CardContent>
       </Card>
     </div>
+  );
+
+  const renderPlaceholder = (title: string, description: string) => (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold">{title}</h2>
+        <p className="text-muted-foreground">{description}</p>
+      </div>
+      <div className="text-center py-8">
+        <AlertTriangle className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+        <p className="text-sm text-muted-foreground">This section is under development</p>
+      </div>
+    </div>
+  );
+
+  const renderContent = () => {
+    switch (activeTab) {
+      case 'overview':
+        return renderOverview();
+      case 'churches':
+        return renderChurches();
+      case 'church-admins':
+        return renderPlaceholder('Church Admin Dashboard Access', 'Login as any church admin to troubleshoot or audit their dashboard');
+      case 'members':
+        return renderPlaceholder('Member Management', 'View all members, search users, manage roles, and reset accounts');
+      case 'member-control':
+        return renderPlaceholder('Member Dashboard Control', 'Preview what members see and override permissions if necessary');
+      case 'events':
+        return renderPlaceholder('Event Oversight', 'List all events across all churches, mark featured, unpublish fraudulent events');
+      case 'donations':
+        return renderPlaceholder('Donations', 'View all donations, recurring status, filter by church');
+      case 'transactions':
+        return renderPlaceholder('Transactions', 'Full transaction history (tickets, donations, subscriptions), revenue breakdown');
+      case 'subscriptions':
+        return renderPlaceholder('Subscription Management', 'Create/manage subscription tiers for churches (pricing, limits, features)');
+      case 'payments':
+        return renderPlaceholder('Payments & Plugins', 'Manage active payment providers (Stripe, PayPal, Flutterwave)');
+      case 'platform-settings':
+        return renderPlaceholder('Platform Settings', 'Commission %, currency, global branding, email templates');
+      case 'announcements':
+        return renderPlaceholder('Announcements', 'Send global platform announcements to all users or specific churches');
+      case 'reports':
+        return renderPlaceholder('Reports & Analytics', 'Graphs, charts, exportable reports of sales, donations, subscriptions');
+      case 'security':
+        return renderPlaceholder('Security & Logs', 'User activity logs, audit trails, fraud detection alerts');
+      default:
+        return renderPlaceholder('Unknown Section', 'This section does not exist');
+    }
+  };
+
+  const sidebarStyle = {
+    "--sidebar-width": "20rem",
+    "--sidebar-width-icon": "4rem",
+  };
+
+  return (
+    <SidebarProvider style={sidebarStyle as React.CSSProperties}>
+      <div className="flex h-screen w-full">
+        <SuperAdminSidebar 
+          activeTab={activeTab} 
+          onTabChange={setActiveTab}
+          churchCount={inactiveChurchCount}
+        />
+        
+        <SidebarInset className="flex flex-col flex-1">
+          {/* Top Navigation */}
+          <header className="border-b bg-background p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <SidebarTrigger data-testid="button-sidebar-toggle" />
+                <h1 className="text-xl font-semibold font-display" data-testid="text-page-title">
+                  Super Admin Dashboard
+                </h1>
+              </div>
+              
+              <div className="flex items-center gap-4">
+                {/* Search */}
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                  <Input
+                    placeholder="Search..."
+                    className="pl-10 w-64"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    data-testid="input-search"
+                  />
+                </div>
+
+                {/* Notifications */}
+                <Button variant="ghost" size="sm" data-testid="button-notifications">
+                  <Bell className="w-4 h-4" />
+                </Button>
+
+                {/* Refresh */}
+                <Button variant="ghost" size="sm" onClick={handleRefresh} data-testid="button-refresh">
+                  <RefreshCw className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          </header>
+
+          {/* Page Content */}
+          <main className="flex-1 overflow-y-auto p-6">
+            {renderContent()}
+          </main>
+        </SidebarInset>
+      </div>
+    </SidebarProvider>
   );
 }
