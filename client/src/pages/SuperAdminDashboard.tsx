@@ -1,12 +1,13 @@
 import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,7 +45,7 @@ import {
   Star,
   Play,
   Pause
-} from "lucide-react";
+, Edit2, TestTube, Trash2 } from "lucide-react";
 import type { 
   User, 
   Church, 
@@ -59,7 +60,7 @@ import type {
   PaymentProvider,
   InsertPaymentProvider
 } from "@shared/schema";
-import { insertChurchSchema } from "@shared/schema";
+import { insertChurchSchema, insertPaymentProviderSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
@@ -528,8 +529,8 @@ export default function SuperAdminDashboard() {
         'Church': church?.name || 'Unknown',
         'Type': transaction.transactionType,
         'Amount': `$${transaction.amount}`,
-        'Platform Fee': `$${transaction.platformFee}`,
-        'Church Amount': `$${transaction.churchAmount}`,
+        'Platform Fee': `$${transaction.platformFee || '0.00'}`,
+        'Church Amount': `$${transaction.churchAmount || '0.00'}`,
         'Status': transaction.paymentStatus,
         'Currency': transaction.currency?.toUpperCase() || 'USD',
         'Description': transaction.description || '',
@@ -782,7 +783,11 @@ export default function SuperAdminDashboard() {
       );
     }
 
-    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return filtered.sort((a, b) => {
+      const aDate = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bDate = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bDate - aDate;
+    });
   }, [donations, donationTypeFilter, donationSearchQuery]);
 
   // Filter transactions  
@@ -803,7 +808,11 @@ export default function SuperAdminDashboard() {
       );
     }
 
-    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return filtered.sort((a, b) => {
+      const aDate = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bDate = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bDate - aDate;
+    });
   }, [transactions, transactionTypeFilter, transactionSearchQuery]);
 
   // Filtered subscription data
@@ -826,7 +835,11 @@ export default function SuperAdminDashboard() {
       );
     }
 
-    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return filtered.sort((a, b) => {
+      const aDate = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bDate = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bDate - aDate;
+    });
   }, [subscriptionPlans, planStatusFilter, planSearchQuery]);
 
   const filteredChurchSubscriptions = useMemo(() => {
@@ -850,7 +863,11 @@ export default function SuperAdminDashboard() {
       });
     }
 
-    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return filtered.sort((a, b) => {
+      const aDate = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bDate = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bDate - aDate;
+    });
   }, [churchSubscriptions, subscriptionStatusFilter, subscriptionSearchQuery, churches, subscriptionPlans]);
 
   // Filtered payment provider data
@@ -2122,7 +2139,7 @@ export default function SuperAdminDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  ${transactions.reduce((sum, t) => sum + parseFloat(t.platformFee), 0).toFixed(2)}
+                  ${transactions.reduce((sum, t) => sum + parseFloat(t.platformFee || '0'), 0).toFixed(2)}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Revenue from platform commissions
@@ -2136,7 +2153,7 @@ export default function SuperAdminDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  ${transactions.reduce((sum, t) => sum + parseFloat(t.churchAmount), 0).toFixed(2)}
+                  ${transactions.reduce((sum, t) => sum + parseFloat(t.churchAmount || '0'), 0).toFixed(2)}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Amount distributed to churches
@@ -2660,7 +2677,7 @@ export default function SuperAdminDashboard() {
                             <TableRow key={subscription.id} data-testid={`row-subscription-${subscription.id}`}>
                               <TableCell>
                                 <div className="font-medium">{church?.name || 'Unknown Church'}</div>
-                                <div className="text-sm text-muted-foreground">{church?.location || ''}</div>
+                                <div className="text-sm text-muted-foreground">{church?.address || ''}</div>
                               </TableCell>
                               <TableCell>
                                 <div className="font-medium">{plan?.name || 'Unknown Plan'}</div>
@@ -2820,12 +2837,9 @@ export default function SuperAdminDashboard() {
         name: '',
         provider: 'stripe',
         isEnabled: true,
-        isConnected: false,
         testMode: true,
         supportedCurrencies: ['USD'],
-        features: [],
-        monthlyVolume: '0.00',
-        transactionCount: 0
+        features: []
       }
     });
 
@@ -2881,7 +2895,7 @@ export default function SuperAdminDashboard() {
               <FormItem>
                 <FormLabel>Webhook URL</FormLabel>
                 <FormControl>
-                  <Input placeholder="https://api.example.com/webhooks/stripe" {...field} data-testid="input-webhook-url" />
+                  <Input placeholder="https://api.example.com/webhooks/stripe" {...field} value={field.value || ''} data-testid="input-webhook-url" />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -2961,7 +2975,7 @@ export default function SuperAdminDashboard() {
                   </div>
                   <FormControl>
                     <Switch
-                      checked={field.value}
+                      checked={!!field.value}
                       onCheckedChange={field.onChange}
                       data-testid="switch-provider-enabled"
                     />
@@ -2978,7 +2992,7 @@ export default function SuperAdminDashboard() {
               <FormItem>
                 <FormLabel>Webhook URL</FormLabel>
                 <FormControl>
-                  <Input placeholder="https://api.example.com/webhooks/stripe" {...field} data-testid="input-edit-webhook-url" />
+                  <Input placeholder="https://api.example.com/webhooks/stripe" {...field} value={field.value || ''} data-testid="input-edit-webhook-url" />
                 </FormControl>
                 <FormMessage />
               </FormItem>
