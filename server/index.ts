@@ -57,7 +57,7 @@ const apiLimiter = rateLimit({
 // SECURITY: Stricter rate limiting for auth routes
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Limit each IP to 5 login attempts per windowMs
+  max: process.env.NODE_ENV === 'production' ? 5 : 50, // More permissive in development for testing
   message: {
     error: 'Too many login attempts from this IP, please try again later.',
   },
