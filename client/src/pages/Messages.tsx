@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Send, Users, MessageCircle, Loader2 } from "lucide-react";
+import { Send, Users, MessageCircle, Loader2, ArrowLeft, Menu } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -13,6 +13,7 @@ import type { ChatRoom, ChatMessage as ChatMessageType } from "@shared/schema";
 export default function Messages() {
   const [newMessage, setNewMessage] = useState("");
   const [activeChat, setActiveChat] = useState<string>("");
+  const [showChatList, setShowChatList] = useState(true); // Mobile state management
   const { toast } = useToast();
 
   // Fetch chat rooms
@@ -64,12 +65,24 @@ export default function Messages() {
     }
   }, [chatRooms, activeChat]);
 
+  // Handle chat selection with mobile navigation
+  const handleChatSelect = (chatId: string) => {
+    setActiveChat(chatId);
+    setShowChatList(false); // Hide chat list on mobile when chat is selected
+  };
+
+  // Handle back to chat list on mobile
+  const handleBackToChatList = () => {
+    setShowChatList(true);
+  };
+
   const currentChat = chatRooms.find(chat => chat.id === activeChat);
 
   return (
-    <div className="flex h-screen max-h-screen">
-      {/* Chat List Sidebar */}
-      <Card className="w-80 rounded-none border-r">
+    <div className="h-[calc(100vh-4rem)] max-h-[calc(100vh-4rem)] flex flex-col md:flex-row">
+      {/* Chat List Sidebar - Mobile: Full screen when showChatList is true, Desktop: Always visible */}
+      <div className={`${showChatList ? 'flex' : 'hidden'} md:flex md:w-80 flex-col bg-background border-r md:border-r-border`}>
+        <Card className="flex-1 rounded-none border-0 md:border">
         <CardHeader>
           <CardTitle className="flex items-center gap-2" data-testid="text-chats-title">
             <MessageCircle className="w-5 h-5" />
@@ -91,7 +104,7 @@ export default function Messages() {
                 key={chat.id}
                 variant={activeChat === chat.id ? "secondary" : "ghost"}
                 className="w-full justify-start h-auto p-3"
-                onClick={() => setActiveChat(chat.id)}
+                onClick={() => handleChatSelect(chat.id)}
                 data-testid={`button-chat-${chat.id}`}
               >
                 <div className="flex flex-col items-start w-full">
@@ -107,23 +120,48 @@ export default function Messages() {
             ))
           )}
         </CardContent>
-      </Card>
+        </Card>
+      </div>
 
-      {/* Chat Messages */}
-      <div className="flex-1 flex flex-col">
+      {/* Chat Messages - Mobile: Full screen when showChatList is false, Desktop: Always visible */}
+      <div className={`${!showChatList ? 'flex' : 'hidden'} md:flex flex-1 flex-col`}>
         {/* Chat Header */}
         <Card className="rounded-none border-b">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold text-lg" data-testid="text-current-chat">
-                  {currentChat?.name || "Select a chat"}
-                </h2>
-                <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                  <Users className="w-4 h-4" />
-                  {currentChat ? "Active chat room" : "No chat selected"}
+              <div className="flex items-center gap-3">
+                {/* Mobile Back Button */}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={handleBackToChatList}
+                  className="md:hidden"
+                  data-testid="button-back-to-chats"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </Button>
+                
+                <div>
+                  <h2 className="font-semibold text-lg" data-testid="text-current-chat">
+                    {currentChat?.name || "Select a chat"}
+                  </h2>
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                    <Users className="w-4 h-4" />
+                    {currentChat ? "Active chat room" : "No chat selected"}
+                  </div>
                 </div>
               </div>
+              
+              {/* Mobile Chat List Toggle */}
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowChatList(true)}
+                className="md:hidden"
+                data-testid="button-toggle-chats"
+              >
+                <Menu className="w-5 h-5" />
+              </Button>
             </div>
           </CardContent>
         </Card>
