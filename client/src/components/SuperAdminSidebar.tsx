@@ -90,7 +90,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
 
   return (
     <Sidebar>
-      <SidebarContent className="p-2 overflow-y-auto">
+      <SidebarContent className="p-2 pb-4">
         {/* Dashboard Section */}
         <SidebarGroup>
           <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
