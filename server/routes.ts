@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import { WebSocketServer } from "ws";
 import { storage } from "./storage";
 import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema } from "@shared/schema";
 import { sendWelcomeEmail } from "./services/emailService";
@@ -2121,6 +2122,204 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   const httpServer = createServer(app);
+
+  // WebSocket Server for Real-time Chat Synchronization
+  const wss = new WebSocketServer({ 
+    server: httpServer,
+    path: '/ws/chat'
+  });
+
+  // Store active WebSocket connections by user and chat room
+  const activeConnections = new Map<string, { 
+    userId: string, 
+    userRole: string, 
+    churchId?: string, 
+    chatRoomId?: string,
+    ws: any 
+  }>();
+
+  wss.on('connection', (ws, req) => {
+    console.log('New WebSocket connection established');
+    let connectionId: string;
+
+    ws.on('message', async (message) => {
+      try {
+        const data = JSON.parse(message.toString());
+        
+        switch (data.type) {
+          case 'auth':
+            // Authenticate and register connection
+            connectionId = `${data.userId}-${Date.now()}`;
+            activeConnections.set(connectionId, {
+              userId: data.userId,
+              userRole: data.userRole,
+              churchId: data.churchId,
+              chatRoomId: data.chatRoomId,
+              ws
+            });
+            
+            // Update user presence
+            if (data.chatRoomId) {
+              await storage.updateUserPresence(data.userId, data.chatRoomId, true, false);
+            }
+            
+            ws.send(JSON.stringify({ 
+              type: 'auth_success', 
+              connectionId,
+              message: 'WebSocket authenticated successfully' 
+            }));
+            break;
+
+          case 'join_room':
+            // Update connection with new chat room
+            if (connectionId && activeConnections.has(connectionId)) {
+              const conn = activeConnections.get(connectionId)!;
+              conn.chatRoomId = data.chatRoomId;
+              await storage.updateUserPresence(conn.userId, data.chatRoomId, true, false);
+              
+              // Broadcast user joined to room members
+              broadcastToRoom(data.chatRoomId, {
+                type: 'user_joined',
+                userId: conn.userId,
+                chatRoomId: data.chatRoomId
+              }, connectionId);
+            }
+            break;
+
+          case 'leave_room':
+            if (connectionId && activeConnections.has(connectionId)) {
+              const conn = activeConnections.get(connectionId)!;
+              if (conn.chatRoomId) {
+                await storage.updateUserPresence(conn.userId, conn.chatRoomId, false, false);
+                
+                // Broadcast user left to room members
+                broadcastToRoom(conn.chatRoomId, {
+                  type: 'user_left',
+                  userId: conn.userId,
+                  chatRoomId: conn.chatRoomId
+                }, connectionId);
+                
+                conn.chatRoomId = undefined;
+              }
+            }
+            break;
+
+          case 'typing_start':
+            if (connectionId && activeConnections.has(connectionId)) {
+              const conn = activeConnections.get(connectionId)!;
+              if (conn.chatRoomId) {
+                await storage.updateUserPresence(conn.userId, conn.chatRoomId, true, true);
+                
+                // Broadcast typing indicator to room members
+                broadcastToRoom(conn.chatRoomId, {
+                  type: 'typing_indicator',
+                  userId: conn.userId,
+                  isTyping: true,
+                  chatRoomId: conn.chatRoomId
+                }, connectionId);
+              }
+            }
+            break;
+
+          case 'typing_stop':
+            if (connectionId && activeConnections.has(connectionId)) {
+              const conn = activeConnections.get(connectionId)!;
+              if (conn.chatRoomId) {
+                await storage.updateUserPresence(conn.userId, conn.chatRoomId, true, false);
+                
+                // Broadcast typing stopped to room members
+                broadcastToRoom(conn.chatRoomId, {
+                  type: 'typing_indicator',
+                  userId: conn.userId,
+                  isTyping: false,
+                  chatRoomId: conn.chatRoomId
+                }, connectionId);
+              }
+            }
+            break;
+
+          case 'new_message':
+            // Broadcast new message to all room members across dashboards
+            if (data.chatRoomId) {
+              broadcastToRoom(data.chatRoomId, {
+                type: 'message_received',
+                message: data.message,
+                chatRoomId: data.chatRoomId
+              });
+            }
+            break;
+
+          default:
+            ws.send(JSON.stringify({ 
+              type: 'error', 
+              message: 'Unknown message type' 
+            }));
+        }
+      } catch (error) {
+        console.error('WebSocket message error:', error);
+        ws.send(JSON.stringify({ 
+          type: 'error', 
+          message: 'Invalid message format' 
+        }));
+      }
+    });
+
+    ws.on('close', async () => {
+      if (connectionId && activeConnections.has(connectionId)) {
+        const conn = activeConnections.get(connectionId)!;
+        
+        // Update user presence to offline
+        if (conn.chatRoomId) {
+          await storage.updateUserPresence(conn.userId, conn.chatRoomId, false, false);
+          
+          // Broadcast user disconnected
+          broadcastToRoom(conn.chatRoomId, {
+            type: 'user_disconnected',
+            userId: conn.userId,
+            chatRoomId: conn.chatRoomId
+          }, connectionId);
+        }
+        
+        activeConnections.delete(connectionId);
+      }
+      console.log('WebSocket connection closed');
+    });
+
+    ws.on('error', (error) => {
+      console.error('WebSocket error:', error);
+    });
+  });
+
+  // Helper function to broadcast messages to all connections in a chat room
+  function broadcastToRoom(chatRoomId: string, message: any, excludeConnectionId?: string) {
+    for (const [connId, conn] of activeConnections) {
+      if (conn.chatRoomId === chatRoomId && connId !== excludeConnectionId) {
+        try {
+          conn.ws.send(JSON.stringify(message));
+        } catch (error) {
+          console.error('Error broadcasting to connection:', error);
+          // Remove dead connections
+          activeConnections.delete(connId);
+        }
+      }
+    }
+  }
+
+  // Helper function to broadcast to all connections of a specific role
+  function broadcastToRole(userRole: string, message: any, churchId?: string) {
+    for (const [connId, conn] of activeConnections) {
+      if (conn.userRole === userRole && (!churchId || conn.churchId === churchId)) {
+        try {
+          conn.ws.send(JSON.stringify(message));
+        } catch (error) {
+          console.error('Error broadcasting to role:', error);
+          activeConnections.delete(connId);
+        }
+      }
+    }
+  }
+
+  console.log('WebSocket server initialized for real-time chat synchronization');
 
   return httpServer;
 }

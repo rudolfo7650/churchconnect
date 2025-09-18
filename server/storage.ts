@@ -140,10 +140,23 @@ export interface IStorage {
   addToCart(userId: string, productId: string, quantity?: number): Promise<CartItem>;
   removeFromCart(userId: string, productId: string): Promise<void>;
 
-  // Chat operations
+  // Enhanced Chat operations with role-based access
   getChatRoomsByChurch(churchId: string): Promise<ChatRoom[]>;
+  getChatRoomsByRole(userId: string, userRole: string, churchId?: string): Promise<EnhancedChatRoom[]>;
   getChatMessages(chatRoomId: string): Promise<ChatMessage[]>;
+  getEnhancedChatMessages(chatRoomId: string): Promise<EnhancedChatMessage[]>;
   createChatMessage(userId: string, chatRoomId: string, content: string): Promise<ChatMessage>;
+  createEnhancedChatMessage(messageData: InsertChatMessage): Promise<EnhancedChatMessage>;
+  
+  // Chat room management
+  createEnhancedChatRoom(roomData: InsertChatRoom): Promise<EnhancedChatRoom>;
+  joinChatRoom(userId: string, chatRoomId: string): Promise<ChatRoomMember>;
+  leaveChatRoom(userId: string, chatRoomId: string): Promise<void>;
+  
+  // User presence and typing indicators
+  updateUserPresence(userId: string, chatRoomId: string, isOnline: boolean, isTyping?: boolean): Promise<UserPresence>;
+  getChatRoomPresence(chatRoomId: string): Promise<UserPresence[]>;
+  getTypingUsers(chatRoomId: string): Promise<UserPresence[]>;
 
   // Live stream operations
   getLiveStreamsByChurch(churchId: string): Promise<LiveStream[]>;
