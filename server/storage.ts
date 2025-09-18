@@ -20,6 +20,7 @@ import {
   milestones,
   tickets,
   accessLogs,
+  userFavorites,
   type User,
   type UpsertUser,
   type Church,
@@ -55,7 +56,9 @@ import {
   type Ticket,
   type InsertTicket,
   type AccessLog,
-  type InsertAccessLog
+  type InsertAccessLog,
+  type UserFavorite,
+  type InsertUserFavorite
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, count, sql } from "drizzle-orm";
@@ -74,6 +77,12 @@ export interface IStorage {
   getAllUsers(): Promise<User[]>;
   updateUserRole(userId: string, role: string): Promise<User | undefined>;
   updateUserStatus(userId: string, isActive: boolean): Promise<User | undefined>;
+
+  // User favorites operations
+  getUserFavorites(userId: string): Promise<UserFavorite[]>;
+  getUserFavorite(userId: string, eventId: string): Promise<UserFavorite | undefined>;
+  addUserFavorite(favorite: InsertUserFavorite): Promise<UserFavorite>;
+  removeUserFavorite(userId: string, eventId: string): Promise<void>;
 
   // Church operations
   getAllChurches(): Promise<Church[]>;
@@ -286,6 +295,37 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     return user;
+  }
+
+  // User favorites operations
+  async getUserFavorites(userId: string): Promise<UserFavorite[]> {
+    return await db
+      .select()
+      .from(userFavorites)
+      .where(eq(userFavorites.userId, userId))
+      .orderBy(desc(userFavorites.createdAt));
+  }
+
+  async getUserFavorite(userId: string, eventId: string): Promise<UserFavorite | undefined> {
+    const [favorite] = await db
+      .select()
+      .from(userFavorites)
+      .where(and(eq(userFavorites.userId, userId), eq(userFavorites.eventId, eventId)));
+    return favorite;
+  }
+
+  async addUserFavorite(favoriteData: InsertUserFavorite): Promise<UserFavorite> {
+    const [favorite] = await db
+      .insert(userFavorites)
+      .values(favoriteData)
+      .returning();
+    return favorite;
+  }
+
+  async removeUserFavorite(userId: string, eventId: string): Promise<void> {
+    await db
+      .delete(userFavorites)
+      .where(and(eq(userFavorites.userId, userId), eq(userFavorites.eventId, eventId)));
   }
 
   // Church operations

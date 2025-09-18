@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema } from "@shared/schema";
+import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema } from "@shared/schema";
 import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
 import multer from "multer";
@@ -1022,6 +1022,85 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error('Create payment intent error:', error);
       res.status(500).json({ message: 'Error creating payment intent: ' + error.message });
+    }
+  });
+
+  // Favorites API
+  app.get('/api/favorites', requireAuth, async (req: any, res) => {
+    try {
+      const favorites = await storage.getUserFavorites(req.userId);
+      res.json(favorites);
+    } catch (error) {
+      console.error('Get favorites error:', error);
+      res.status(500).json({ message: 'Failed to get favorites' });
+    }
+  });
+
+  app.post('/api/favorites', requireAuth, async (req: any, res) => {
+    try {
+      // Validate request body
+      const validation = insertUserFavoriteSchema.safeParse({
+        userId: req.userId,
+        eventId: req.body.eventId
+      });
+      
+      if (!validation.success) {
+        console.error('Favorite validation error:', validation.error.issues);
+        return res.status(400).json({ 
+          message: 'Invalid favorite data', 
+          errors: validation.error.issues 
+        });
+      }
+
+      // Check if event exists and is accessible to user
+      const event = await storage.getEvent(req.body.eventId);
+      if (!event) {
+        return res.status(404).json({ message: 'Event not found' });
+      }
+
+      // Verify event belongs to user's church (security check)
+      if (event.churchId !== req.churchId) {
+        return res.status(403).json({ message: 'Cannot favorite events from other churches' });
+      }
+
+      // Check if already favorited
+      const existingFavorite = await storage.getUserFavorite(req.userId, req.body.eventId);
+      if (existingFavorite) {
+        return res.status(400).json({ message: 'Event is already in favorites' });
+      }
+
+      const favorite = await storage.addUserFavorite(validation.data);
+      res.status(201).json(favorite);
+    } catch (error: any) {
+      console.error('Add favorite error:', error);
+      
+      // Handle database constraint errors
+      if (error.code === '23505') { // Unique violation
+        return res.status(400).json({ message: 'Event is already in favorites' });
+      }
+      if (error.code === '23503') { // Foreign key violation
+        return res.status(400).json({ message: 'Invalid event or user reference' });
+      }
+      
+      res.status(500).json({ message: 'Failed to add favorite' });
+    }
+  });
+
+  app.delete('/api/favorites/:eventId', requireAuth, async (req: any, res) => {
+    try {
+      const { eventId } = req.params;
+      
+      // Check if favorite exists
+      const favorite = await storage.getUserFavorite(req.userId, eventId);
+      if (!favorite) {
+        return res.status(404).json({ message: 'Favorite not found' });
+      }
+
+      await storage.removeUserFavorite(req.userId, eventId);
+      res.json({ message: 'Favorite removed successfully' });
+    } catch (error) {
+      console.error('Remove favorite error:', error);
+      res.status(500).json({ message: 'Failed to remove favorite' });
     }
   });
 
