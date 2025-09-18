@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
+import { MapsIntegration } from "@/components/MapsIntegration";
 
 interface EventCardProps {
   id: string;
@@ -146,9 +147,16 @@ export function EventCard({
             <span data-testid={`text-time-${id}`}>{time}</span>
           </div>
           
-          <div className="flex items-center gap-2 text-sm">
-            <MapPin className="w-4 h-4 text-muted-foreground" />
-            <span data-testid={`text-location-${id}`}>{location}</span>
+          <div className="flex items-center justify-between text-sm">
+            <div className="flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-muted-foreground" />
+              <span data-testid={`text-location-${id}`}>{location}</span>
+            </div>
+            <MapsIntegration 
+              address={location} 
+              variant="link" 
+              title="Directions"
+            />
           </div>
           
           {maxAttendees && (

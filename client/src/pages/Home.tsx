@@ -4,6 +4,7 @@ import { PrayerRequestCard } from "@/components/PrayerRequestCard";
 import { LiveStreamContainer } from "@/components/LiveStreamContainer";
 import { BirthdayCard } from "@/components/BirthdayCard";
 import { AnniversaryCard } from "@/components/AnniversaryCard";
+import { MapsIntegration, QuickDirectionsButton } from "@/components/MapsIntegration";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -300,9 +301,12 @@ export default function Home() {
                     {event.description}
                   </p>
                   <div className="text-xs text-muted-foreground space-y-1">
-                    <div className="flex items-center gap-1">
-                      <MapPin className="w-3 h-3" />
-                      {event.location}
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1">
+                        <MapPin className="w-3 h-3" />
+                        {event.location}
+                      </div>
+                      <QuickDirectionsButton address={event.location} />
                     </div>
                     <div className="flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
@@ -409,9 +413,16 @@ export default function Home() {
                             <Calendar className="w-3 h-3 sm:w-4 sm:h-4" />
                             <span className="truncate">{new Date(event.date).toLocaleDateString()}</span>
                           </div>
-                          <div className="flex items-center gap-1 sm:gap-2 text-white/90">
-                            <MapPin className="w-3 h-3 sm:w-4 sm:h-4" />
-                            <span className="truncate">{event.location}</span>
+                          <div className="flex items-center justify-between text-white/90">
+                            <div className="flex items-center gap-1 sm:gap-2">
+                              <MapPin className="w-3 h-3 sm:w-4 sm:h-4" />
+                              <span className="truncate">{event.location}</span>
+                            </div>
+                            <MapsIntegration 
+                              address={event.location} 
+                              variant="link" 
+                              title="Directions"
+                            />
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-2">
