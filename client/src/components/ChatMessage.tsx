@@ -29,7 +29,7 @@ export function ChatMessage({
         <AvatarFallback className="text-xs">{initials}</AvatarFallback>
       </Avatar>
       
-      <div className={`max-w-xs lg:max-w-md ${isCurrentUser ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
+      <div className={`max-w-[75%] sm:max-w-sm md:max-w-md lg:max-w-lg ${isCurrentUser ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span data-testid={`text-author-${id}`}>
             {isCurrentUser ? "You" : author}
