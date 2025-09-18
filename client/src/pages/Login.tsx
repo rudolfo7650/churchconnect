@@ -48,8 +48,9 @@ export default function Login() {
         description: "You've been logged in successfully."
       });
       
-      // Refresh the page to show the authenticated app
-      window.location.reload();
+      // Redirect to home page after successful login
+      // The authenticated router will handle role-based routing
+      window.location.href = '/';
       
     } catch (error: any) {
       console.error('Login failed:', error);
