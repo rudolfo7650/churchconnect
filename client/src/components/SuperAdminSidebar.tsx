@@ -11,7 +11,8 @@ import {
   Megaphone, 
   BarChart3, 
   Shield,
-  Wrench
+  Wrench,
+  ShieldAlert
 } from "lucide-react";
 
 import {
@@ -63,7 +64,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
     { id: 'platform-settings', icon: Settings, label: 'Platform Settings', badge: null },
     { id: 'announcements', icon: Megaphone, label: 'Announcements', badge: null },
     { id: 'reports', icon: BarChart3, label: 'Reports & Analytics', badge: null },
-    { id: 'security', icon: Shield, label: 'Security & Logs', badge: null },
+    { id: 'security', icon: ShieldAlert, label: 'Security & Logs', badge: '!' },
     { id: 'system-tools', icon: Wrench, label: 'System Tools', badge: null }
   ];
 
@@ -75,12 +76,18 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
             asChild
             isActive={activeTab === item.id}
             data-testid={`button-nav-${item.id}`}
-            className={`${activeTab === item.id ? gradient : lightGradient} transition-all duration-200`}
+            className={`${activeTab === item.id ? gradient : lightGradient} transition-all duration-200 ${
+              item.id === 'security' ? 'font-semibold' : ''
+            }`}
           >
             <button onClick={() => onTabChange(item.id as ActiveTab)}>
-              <item.icon className="w-4 h-4" />
+              <item.icon className={`w-4 h-4 ${item.id === 'security' ? 'text-orange-400' : ''}`} />
               <span>{item.label}</span>
-              {item.badge && <SidebarMenuBadge>{item.badge}</SidebarMenuBadge>}
+              {item.badge && (
+                <SidebarMenuBadge className={item.id === 'security' ? 'bg-orange-500 text-white' : ''}>
+                  {item.badge}
+                </SidebarMenuBadge>
+              )}
             </button>
           </SidebarMenuButton>
         </SidebarMenuItem>
