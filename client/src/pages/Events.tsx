@@ -141,7 +141,7 @@ export default function Events() {
                 data-testid="input-search"
               />
             </div>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {categories.map(category => (
                 <Button
                   key={category.value}
