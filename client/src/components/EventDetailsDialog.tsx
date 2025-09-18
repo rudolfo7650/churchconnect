@@ -23,7 +23,7 @@ import {
   ChevronDown,
   Link
 } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
@@ -104,6 +104,70 @@ export function EventDetailsDialog({ event, open, onOpenChange }: EventDetailsDi
       });
     },
   });
+
+  // Favorites functionality
+  const favoritesQuery = useQuery({
+    queryKey: ['/api/favorites'],
+    enabled: open && !!event, // Only fetch when dialog is open and event exists
+  });
+
+  const favorites = Array.isArray(favoritesQuery.data) ? favoritesQuery.data : [];
+  const isFavorited = event ? favorites.some((fav: any) => fav.eventId === event.id) : false;
+
+  const addFavoriteMutation = useMutation({
+    mutationFn: async () => {
+      if (!event) throw new Error('No event selected');
+      return await apiRequest('POST', '/api/favorites', { eventId: event.id });
+    },
+    onSuccess: () => {
+      if (!event) return;
+      toast({
+        title: "Added to favorites!",
+        description: `${event.title} has been added to your favorites`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/favorites'] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to add favorite",
+        description: error.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const removeFavoriteMutation = useMutation({
+    mutationFn: async () => {
+      if (!event) throw new Error('No event selected');
+      return await apiRequest('DELETE', `/api/favorites/${event.id}`);
+    },
+    onSuccess: () => {
+      if (!event) return;
+      toast({
+        title: "Removed from favorites",
+        description: `${event.title} has been removed from your favorites`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/favorites'] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to remove favorite",
+        description: error.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleToggleFavorite = () => {
+    if (!event) return;
+    if (isFavorited) {
+      removeFavoriteMutation.mutate();
+    } else {
+      addFavoriteMutation.mutate();
+    }
+  };
+
+  const isFavoriteLoading = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
 
   const handleRegister = () => {
     if (!event) return;
@@ -462,8 +526,14 @@ export function EventDetailsDialog({ event, open, onOpenChange }: EventDetailsDi
               </DropdownMenuContent>
             </DropdownMenu>
             
-            <Button variant="outline" size="icon" data-testid={`button-favorite-${event.id}`}>
-              <Heart className="w-4 h-4" />
+            <Button 
+              variant="outline" 
+              size="icon" 
+              onClick={handleToggleFavorite}
+              disabled={isFavoriteLoading}
+              data-testid={`button-favorite-${event.id}`}
+            >
+              <Heart className={`w-4 h-4 ${isFavorited ? 'fill-red-500 text-red-500' : ''}`} />
             </Button>
           </div>
         </div>
