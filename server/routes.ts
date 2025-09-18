@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEventSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema } from "@shared/schema";
+import { insertEventSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema } from "@shared/schema";
 import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
 import multer from "multer";
@@ -1289,6 +1289,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Get church analytics error:', error);
       res.status(500).json({ message: 'Failed to get church analytics' });
+    }
+  });
+
+  // Get all events across all churches (super admin only)
+  app.get('/api/super-admin/events', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const events = await storage.getAllEventsAdmin();
+      res.json(events);
+    } catch (error) {
+      console.error('Get all events admin error:', error);
+      res.status(500).json({ message: 'Failed to get all events' });
     }
   });
 

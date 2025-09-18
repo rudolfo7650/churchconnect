@@ -37,13 +37,18 @@ import {
   MoreHorizontal,
   Filter,
   Download,
-  Shield
+  Shield,
+  Calendar,
+  Star,
+  Play,
+  Pause
 } from "lucide-react";
-import type { User, Church, InsertChurch } from "@shared/schema";
+import type { User, Church, InsertChurch, Event } from "@shared/schema";
 import { insertChurchSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
+type EventTab = 'all' | 'active' | 'inactive' | 'featured';
 
 export default function SuperAdminDashboard() {
   const { toast } = useToast();
@@ -57,6 +62,11 @@ export default function SuperAdminDashboard() {
   const [memberTab, setMemberTab] = useState<MemberTab>('all');
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [memberStatusFilter, setMemberStatusFilter] = useState<string>('all');
+
+  // Events management state
+  const [eventTab, setEventTab] = useState<EventTab>('all');
+  const [eventSearchQuery, setEventSearchQuery] = useState('');
+  const [eventStatusFilter, setEventStatusFilter] = useState<string>('all');
 
   // Add Church form
   const form = useForm<InsertChurch>({
@@ -135,6 +145,50 @@ export default function SuperAdminDashboard() {
       toast({
         title: "Error",
         description: error.message || "Failed to update user status",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Update event status mutation
+  const updateEventStatusMutation = useMutation({
+    mutationFn: async ({ eventId, isActive }: { eventId: string; isActive: boolean }) => {
+      return apiRequest('PATCH', `/api/events/${eventId}`, { isActive });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/events'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
+      toast({
+        title: "Success",
+        description: "Event status updated successfully!"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update event status",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Update event featured status mutation
+  const updateEventFeaturedMutation = useMutation({
+    mutationFn: async ({ eventId, isFeatured }: { eventId: string; isFeatured: boolean }) => {
+      return apiRequest('PATCH', `/api/events/${eventId}/featured`, { isFeatured });
+    },
+    onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/events'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/events/featured'] });
+      toast({
+        title: "Success",
+        description: `Event ${variables.isFeatured ? 'featured' : 'unfeatured'} successfully!`
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update featured status",
         variant: "destructive"
       });
     }
@@ -231,6 +285,58 @@ export default function SuperAdminDashboard() {
     });
   };
 
+  // Export events to CSV
+  const exportEvents = () => {
+    if (filteredEvents.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "Please add some events first or adjust your filters.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const csvData = filteredEvents.map(event => {
+      const eventDate = event.date ? new Date(event.date) : null;
+      const startTime = event.startTime ? new Date(event.startTime) : null;
+      // Find church name
+      const church = churches.find(c => c.id === event.churchId);
+      return {
+        Title: event.title,
+        Description: event.description,
+        Date: eventDate ? eventDate.toLocaleDateString() : '',
+        'Start Time': startTime ? startTime.toLocaleTimeString() : '',
+        Location: event.location || '',
+        Category: event.category,
+        Church: church?.name || 'Unknown',
+        'Max Attendees': event.maxAttendees || '',
+        'Ticket Price': event.ticketPrice || '0.00',
+        'Tickets Sold': event.ticketsSold || '0',
+        Status: event.isActive ? 'Active' : 'Inactive',
+        Featured: event.isFeatured ? 'Yes' : 'No',
+        'Site Wide': event.isSiteWide ? 'Yes' : 'No'
+      };
+    });
+
+    const csv = [
+      Object.keys(csvData[0]).join(','),
+      ...csvData.map(row => Object.values(row).map(val => `"${val}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `events_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+
+    toast({
+      title: "Exported",
+      description: `${csvData.length} events exported to CSV`
+    });
+  };
+
   // Fetch data for different sections with proper types
   const { data: globalAnalytics, isLoading: analyticsLoading } = useQuery<{
     totalUsers: number;
@@ -257,6 +363,12 @@ export default function SuperAdminDashboard() {
   // Members query
   const { data: members = [], isLoading: membersLoading } = useQuery<User[]>({
     queryKey: ['/api/super-admin/users'],
+    select: (data) => data || []
+  });
+
+  // Events query
+  const { data: events = [], isLoading: eventsLoading } = useQuery<Event[]>({
+    queryKey: ['/api/super-admin/events'],
     select: (data) => data || []
   });
 
@@ -358,6 +470,51 @@ export default function SuperAdminDashboard() {
 
     return filtered;
   }, [members, memberTab, memberSearchQuery, memberStatusFilter]);
+
+  // Filter events based on tab, search, and status filter
+  const filteredEvents = useMemo(() => {
+    let filtered = events;
+
+    // Filter by event tab
+    switch (eventTab) {
+      case 'active':
+        filtered = filtered.filter(e => e.isActive);
+        break;
+      case 'inactive':
+        filtered = filtered.filter(e => !e.isActive);
+        break;
+      case 'featured':
+        filtered = filtered.filter(e => e.isFeatured);
+        break;
+      case 'all':
+      default:
+        // No filtering by event tab
+        break;
+    }
+
+    // Filter by status dropdown (additional to tab filtering)
+    if (eventStatusFilter && eventStatusFilter !== 'all') {
+      switch (eventStatusFilter) {
+        case 'active':
+          filtered = filtered.filter(e => e.isActive);
+          break;
+        case 'inactive':
+          filtered = filtered.filter(e => !e.isActive);
+          break;
+      }
+    }
+
+    // Filter by search query (title, description, location)
+    if (eventSearchQuery) {
+      filtered = filtered.filter(e => 
+        e.title.toLowerCase().includes(eventSearchQuery.toLowerCase()) ||
+        e.description.toLowerCase().includes(eventSearchQuery.toLowerCase()) ||
+        (e.location && e.location.toLowerCase().includes(eventSearchQuery.toLowerCase()))
+      );
+    }
+
+    return filtered;
+  }, [events, eventTab, eventSearchQuery, eventStatusFilter]);
 
   // Get counts for badges based on real data
   const inactiveChurchCount = churches.filter(c => !c.isActive).length;
@@ -1007,6 +1164,222 @@ export default function SuperAdminDashboard() {
     </div>
   );
 
+  const renderEvents = () => (
+    <div className="space-y-6">
+      {/* Event Oversight Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold">Event Oversight</h2>
+          <p className="text-muted-foreground">Monitor all events across churches, manage featured status, and control event visibility</p>
+        </div>
+      </div>
+
+      {/* Event Tabs */}
+      <div className="flex space-x-1 bg-muted p-1 rounded-md w-fit">
+        {(['all', 'active', 'inactive', 'featured'] as EventTab[]).map((tab) => (
+          <Button
+            key={tab}
+            variant={eventTab === tab ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setEventTab(tab)}
+            className="capitalize"
+            data-testid={`tab-event-${tab}`}
+          >
+            {tab}
+            {tab === 'featured' && filteredEvents.filter(e => e.isFeatured).length > 0 && (
+              <Badge className="ml-2 text-xs">{filteredEvents.filter(e => e.isFeatured).length}</Badge>
+            )}
+          </Button>
+        ))}
+      </div>
+
+      {/* Event Table */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle>
+              Events ({filteredEvents.length})
+            </CardTitle>
+            <div className="flex gap-2">
+              <Select value={eventStatusFilter} onValueChange={setEventStatusFilter}>
+                <SelectTrigger className="w-32">
+                  <Filter className="w-4 h-4 mr-2" />
+                  <SelectValue placeholder="Filter" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active Only</SelectItem>
+                  <SelectItem value="inactive">Inactive Only</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={exportEvents}
+                disabled={filteredEvents.length === 0}
+                data-testid="button-export-events"
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Export CSV
+              </Button>
+            </div>
+          </div>
+          <div className="flex items-center gap-4 mt-4">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search events by title, description, or location..."
+                value={eventSearchQuery}
+                onChange={(e) => setEventSearchQuery(e.target.value)}
+                className="pl-10"
+                data-testid="input-search-events"
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setEventSearchQuery('');
+                setEventStatusFilter('all');
+                setEventTab('all');
+              }}
+              data-testid="button-refresh-events"
+            >
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Reset
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {eventsLoading ? (
+              <div className="space-y-2">
+                <div className="h-16 bg-muted rounded animate-pulse" />
+                <div className="h-16 bg-muted rounded animate-pulse" />
+                <div className="h-16 bg-muted rounded animate-pulse" />
+              </div>
+            ) : filteredEvents.length === 0 ? (
+              <div className="text-center py-8">
+                <Calendar className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                <p className="text-sm text-muted-foreground">
+                  {eventSearchQuery ? `No events found for "${eventSearchQuery}"` : "No events found"}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left p-2 font-medium">Event</th>
+                      <th className="text-left p-2 font-medium">Church</th>
+                      <th className="text-left p-2 font-medium">Date & Time</th>
+                      <th className="text-left p-2 font-medium">Attendance</th>
+                      <th className="text-left p-2 font-medium">Status</th>
+                      <th className="text-right p-2 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEvents.map((event) => {
+                      const church = churches.find(c => c.id === event.churchId);
+                      const eventDate = event.date ? new Date(event.date) : null;
+                      const startTime = event.startTime ? new Date(event.startTime) : null;
+                      return (
+                        <tr key={event.id} className="border-b hover-elevate" data-testid={`row-event-${event.id}`}>
+                          <td className="p-2">
+                            <div className="flex items-center gap-3">
+                              {event.imageUrl ? (
+                                <img src={event.imageUrl} alt={event.title} className="w-12 h-12 rounded-lg object-cover" />
+                              ) : (
+                                <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
+                                  <Calendar className="w-6 h-6 text-primary" />
+                                </div>
+                              )}
+                              <div>
+                                <p className="font-medium">{event.title}</p>
+                                <p className="text-sm text-muted-foreground">{event.category}</p>
+                                {event.location && <p className="text-xs text-muted-foreground">{event.location}</p>}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <div>
+                              <p className="text-sm font-medium">{church?.name || 'Unknown'}</p>
+                              <p className="text-xs text-muted-foreground">{church?.address || ''}</p>
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <div>
+                              <p className="text-sm font-medium">{eventDate ? eventDate.toLocaleDateString() : 'No date'}</p>
+                              <p className="text-xs text-muted-foreground">{startTime ? startTime.toLocaleTimeString() : ''}</p>
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <div>
+                              <p className="text-sm font-medium">{event.ticketsSold || 0}/{event.maxAttendees || '∞'}</p>
+                              {event.ticketPrice && <p className="text-xs text-muted-foreground">${event.ticketPrice}</p>}
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <div className="flex items-center gap-2">
+                              <div className="flex flex-col gap-1">
+                                {event.isActive ? (
+                                  <Badge variant="default">Active</Badge>
+                                ) : (
+                                  <Badge variant="secondary">Inactive</Badge>
+                                )}
+                                <div className="flex gap-1">
+                                  {event.isFeatured && <Badge variant="outline" className="text-xs">Featured</Badge>}
+                                  {event.isSiteWide && <Badge variant="outline" className="text-xs">Site-wide</Badge>}
+                                </div>
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => updateEventStatusMutation.mutate({ eventId: event.id, isActive: !event.isActive })}
+                                  disabled={updateEventStatusMutation.isPending}
+                                  data-testid={`button-toggle-event-status-${event.id}`}
+                                >
+                                  {event.isActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => updateEventFeaturedMutation.mutate({ eventId: event.id, isFeatured: !event.isFeatured })}
+                                  disabled={updateEventFeaturedMutation.isPending}
+                                  data-testid={`button-toggle-featured-${event.id}`}
+                                >
+                                  <Star className={`w-4 h-4 ${event.isFeatured ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+                                </Button>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <div className="flex justify-end gap-2">
+                              <Button size="sm" variant="ghost" data-testid={`button-view-event-${event.id}`}>
+                                <Eye className="w-4 h-4" />
+                              </Button>
+                              <Button size="sm" variant="ghost" data-testid={`button-manage-event-${event.id}`}>
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                              <Button size="sm" variant="ghost">
+                                <MoreHorizontal className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+
   const renderPlaceholder = (title: string, description: string) => (
     <div className="space-y-6">
       <div>
@@ -1033,7 +1406,7 @@ export default function SuperAdminDashboard() {
       case 'member-control':
         return renderPlaceholder('Member Dashboard Control', 'Preview what members see and override permissions if necessary');
       case 'events':
-        return renderPlaceholder('Event Oversight', 'List all events across all churches, mark featured, unpublish fraudulent events');
+        return renderEvents();
       case 'donations':
         return renderPlaceholder('Donations', 'View all donations, recurring status, filter by church');
       case 'transactions':

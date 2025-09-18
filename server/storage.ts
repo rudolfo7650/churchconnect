@@ -62,6 +62,7 @@ export interface IStorage {
   
   // Event operations
   getEventsByChurch(churchId: string): Promise<Event[]>;
+  getAllEventsAdmin(): Promise<Event[]>; // Super Admin: Get all events across all churches
   getEvent(id: string): Promise<Event | undefined>;
   createEvent(event: InsertEvent): Promise<Event>;
   updateEvent(id: string, updates: Partial<Event>): Promise<Event>;
@@ -197,7 +198,7 @@ export class DatabaseStorage implements IStorage {
   async updateUserRole(userId: string, role: string): Promise<User | undefined> {
     const [user] = await db
       .update(users)
-      .set({ role, updatedAt: new Date() })
+      .set({ role: role as any, updatedAt: new Date() })
       .where(eq(users.id, userId))
       .returning();
     return user;
@@ -250,6 +251,14 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(events)
       .where(and(eq(events.churchId, churchId), eq(events.isActive, true)))
+      .orderBy(desc(events.startTime));
+  }
+
+  async getAllEventsAdmin(): Promise<Event[]> {
+    // Super Admin: Get all events across all churches (including inactive)
+    return await db
+      .select()
+      .from(events)
       .orderBy(desc(events.startTime));
   }
 
