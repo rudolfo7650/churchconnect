@@ -3,7 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Send, Users, MessageCircle, Loader2, ArrowLeft, Menu, Wifi, WifiOff } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Send, Users, MessageCircle, Loader2, ArrowLeft, Menu, Wifi, WifiOff, Paperclip, Plus, X } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import React from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -18,6 +20,12 @@ export default function Messages() {
   const [showChatList, setShowChatList] = useState(true); // Mobile state management
   const [realTimeMessages, setRealTimeMessages] = useState<ChatMessageType[]>([]);
   const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
+  
+  // File upload and chat room creation states
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isCreateRoomOpen, setIsCreateRoomOpen] = useState(false);
+  const [newRoomName, setNewRoomName] = useState("");
+  
   const { toast } = useToast();
 
   // Get current user information for WebSocket
@@ -42,23 +50,38 @@ export default function Messages() {
     refetchOnWindowFocus: false, // Disable auto-refresh, use WebSocket
   });
 
-  // Send message mutation with WebSocket broadcasting
+  // Send message mutation with WebSocket broadcasting and file upload support
   const sendMessageMutation = useMutation({
-    mutationFn: async (content: string) => {
-      const result = await apiRequest('POST', `/api/chat-rooms/${activeChat}/messages`, { content });
+    mutationFn: async (data: { content?: string; file?: File }) => {
+      const formData = new FormData();
+      if (data.content) formData.append('content', data.content);
+      if (data.file) formData.append('file', data.file);
+      
+      const result = await fetch(`/api/chat-rooms/${activeChat}/messages`, {
+        method: 'POST',
+        body: formData,
+        credentials: 'include'
+      });
+      
+      if (!result.ok) {
+        throw new Error('Failed to send message');
+      }
+      
+      const responseData = await result.json();
       
       // Broadcast new message via WebSocket
       if (webSocket.isConnected && webSocket.isAuthenticated) {
         webSocket.sendMessage('new_message', {
           chatRoomId: activeChat,
-          message: result
+          message: responseData
         });
       }
       
-      return result;
+      return responseData;
     },
     onSuccess: (newMessage) => {
       setNewMessage("");
+      setSelectedFile(null);
       // Add message to real-time list immediately for instant feedback
       setRealTimeMessages(prev => [...prev, newMessage]);
     },
@@ -71,11 +94,120 @@ export default function Messages() {
     }
   });
 
+  // Edit message mutation
+  const editMessageMutation = useMutation({
+    mutationFn: async ({ messageId, content }: { messageId: string; content: string }) => {
+      const result = await apiRequest('PUT', `/api/messages/${messageId}`, { content });
+      
+      // Broadcast message edit via WebSocket
+      if (webSocket.isConnected && webSocket.isAuthenticated) {
+        webSocket.sendMessage('message_edited', {
+          messageId,
+          content,
+          chatRoomId: activeChat
+        });
+      }
+      
+      return result;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/chat-rooms', activeChat, 'messages'] });
+      toast({ title: "Message updated" });
+    },
+    onError: (error) => {
+      console.error('Failed to edit message:', error);
+      toast({ title: "Failed to edit message", variant: "destructive" });
+    }
+  });
+
+  // Delete message mutation
+  const deleteMessageMutation = useMutation({
+    mutationFn: async (messageId: string) => {
+      const result = await apiRequest('DELETE', `/api/messages/${messageId}`);
+      
+      // Broadcast message deletion via WebSocket
+      if (webSocket.isConnected && webSocket.isAuthenticated) {
+        webSocket.sendMessage('message_deleted', {
+          messageId,
+          chatRoomId: activeChat
+        });
+      }
+      
+      return result;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/chat-rooms', activeChat, 'messages'] });
+      toast({ title: "Message deleted" });
+    },
+    onError: (error) => {
+      console.error('Failed to delete message:', error);
+      toast({ title: "Failed to delete message", variant: "destructive" });
+    }
+  });
+
+  // Create chat room mutation (for admins only)
+  const createRoomMutation = useMutation({
+    mutationFn: async (name: string) => {
+      return await apiRequest('POST', '/api/chat-rooms', { name });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/chat-rooms'] });
+      setIsCreateRoomOpen(false);
+      setNewRoomName('');
+      toast({ title: "Chat room created successfully" });
+    },
+    onError: (error) => {
+      console.error('Failed to create chat room:', error);
+      toast({ title: "Failed to create chat room", variant: "destructive" });
+    }
+  });
+
+  // Handler functions
   const handleSendMessage = () => {
-    if (newMessage.trim() && !sendMessageMutation.isPending) {
-      sendMessageMutation.mutate(newMessage.trim());
+    if ((newMessage.trim() || selectedFile) && !sendMessageMutation.isPending) {
+      sendMessageMutation.mutate({ 
+        content: newMessage.trim() || undefined, 
+        file: selectedFile || undefined 
+      });
     }
   };
+
+  const handleEditMessage = (messageId: string, newContent: string) => {
+    editMessageMutation.mutate({ messageId, content: newContent });
+  };
+
+  const handleDeleteMessage = (messageId: string) => {
+    deleteMessageMutation.mutate(messageId);
+  };
+
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      // Check file type (must be image as per backend constraint)
+      if (!file.type.startsWith('image/')) {
+        toast({ title: "Invalid file type", description: "Please select an image file only", variant: "destructive" });
+        event.target.value = ''; // Reset input
+        return;
+      }
+      
+      // Check file size (limit to 5MB to match backend)
+      if (file.size > 5 * 1024 * 1024) {
+        toast({ title: "File too large", description: "Please select an image smaller than 5MB", variant: "destructive" });
+        event.target.value = ''; // Reset input
+        return;
+      }
+      
+      setSelectedFile(file);
+    }
+  };
+
+  const handleCreateRoom = () => {
+    if (newRoomName.trim() && !createRoomMutation.isPending) {
+      createRoomMutation.mutate(newRoomName.trim());
+    }
+  };
+
+  const canCreateRoom = user?.role === 'churchAdmin' || user?.role === 'superAdmin';
 
   // WebSocket message handler for real-time updates
   const handleWebSocketMessage = useCallback((message: any) => {
@@ -170,9 +302,54 @@ export default function Messages() {
       <div className={`${showChatList ? 'flex' : 'hidden'} md:flex md:w-80 flex-col bg-background border-r md:border-r-border`}>
         <Card className="flex-1 rounded-none border-0 md:border">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2" data-testid="text-chats-title">
-            <MessageCircle className="w-5 h-5" />
-            Church Chats
+          <CardTitle className="flex items-center justify-between" data-testid="text-chats-title">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="w-5 h-5" />
+              Church Chats
+            </div>
+            {canCreateRoom && (
+              <Dialog open={isCreateRoomOpen} onOpenChange={setIsCreateRoomOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm" variant="outline" data-testid="button-create-room">
+                    <Plus className="w-4 h-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create New Chat Room</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <Label htmlFor="room-name">Room Name</Label>
+                      <Input
+                        id="room-name"
+                        placeholder="Enter room name..."
+                        value={newRoomName}
+                        onChange={(e) => setNewRoomName(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleCreateRoom()}
+                        data-testid="input-room-name"
+                      />
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <Button variant="outline" onClick={() => setIsCreateRoomOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button 
+                        onClick={handleCreateRoom}
+                        disabled={!newRoomName.trim() || createRoomMutation.isPending}
+                        data-testid="button-create-room-submit"
+                      >
+                        {createRoomMutation.isPending ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          "Create Room"
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4 space-y-4">
@@ -351,6 +528,11 @@ export default function Messages() {
                   content={message.content}
                   timestamp={new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   isCurrentUser={message.userId === user?.id}
+                  isEdited={message.isEdited}
+                  attachmentUrl={message.attachmentUrl}
+                  attachmentType={message.attachmentType}
+                  onEdit={handleEditMessage}
+                  onDelete={handleDeleteMessage}
                 />
               ))}
               {/* Show typing indicators */}
@@ -366,7 +548,50 @@ export default function Messages() {
         {/* Message Input */}
         <Card className="rounded-none border-t">
           <CardContent className="p-4">
+            {/* File Selection Display */}
+            {selectedFile && (
+              <div className="mb-3 p-3 bg-muted rounded-lg flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Paperclip className="w-4 h-4" />
+                  <span className="text-sm font-medium">{selectedFile.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    ({(selectedFile.size / 1024 / 1024).toFixed(1)}MB)
+                  </span>
+                </div>
+                <Button 
+                  size="sm" 
+                  variant="ghost" 
+                  onClick={() => setSelectedFile(null)}
+                  data-testid="button-remove-file"
+                >
+                  <X className="w-3 h-3" />
+                </Button>
+              </div>
+            )}
+            
             <div className="flex gap-2">
+              {/* File Upload Button */}
+              <div>
+                <input
+                  type="file"
+                  id="file-upload"
+                  className="hidden"
+                  onChange={handleFileSelect}
+                  accept="image/*"
+                  data-testid="input-file-upload"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => document.getElementById('file-upload')?.click()}
+                  disabled={!activeChat || sendMessageMutation.isPending}
+                  data-testid="button-file-upload"
+                >
+                  <Paperclip className="w-4 h-4" />
+                </Button>
+              </div>
+              
               <Input
                 placeholder={activeChat ? "Type your message..." : "Select a chat room first"}
                 value={newMessage}
@@ -378,7 +603,7 @@ export default function Messages() {
               />
               <Button 
                 onClick={handleSendMessage} 
-                disabled={!activeChat || !newMessage.trim() || sendMessageMutation.isPending}
+                disabled={!activeChat || (!newMessage.trim() && !selectedFile) || sendMessageMutation.isPending}
                 data-testid="button-send"
               >
                 {sendMessageMutation.isPending ? (

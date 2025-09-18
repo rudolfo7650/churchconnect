@@ -3,8 +3,11 @@ import type { ChatMessage } from '@shared/schema';
 
 interface WebSocketMessage {
   type: 'auth_success' | 'auth_error' | 'join_success' | 'join_error' | 'message_received' | 
-        'user_joined' | 'user_left' | 'user_disconnected' | 'typing_indicator' | 'error';
+        'user_joined' | 'user_left' | 'user_disconnected' | 'typing_indicator' | 'error' |
+        'message_edited' | 'message_deleted';
   message?: ChatMessage;
+  messageId?: string;
+  content?: string;
   chatRoomId?: string;
   userId?: string;
   userRole?: string;
