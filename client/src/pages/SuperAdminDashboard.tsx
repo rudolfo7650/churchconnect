@@ -3790,11 +3790,11 @@ export default function SuperAdminDashboard() {
         
         <SidebarInset className="flex flex-col flex-1">
           {/* Top Navigation */}
-          <header className="border-b bg-background p-3 md:p-4">
+          <header className="border-b bg-gradient-to-r from-blue-600 to-purple-600 p-3 md:p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
-                <SidebarTrigger data-testid="button-sidebar-toggle" />
-                <h1 className="text-lg md:text-xl font-semibold font-display truncate" data-testid="text-page-title">
+                <SidebarTrigger data-testid="button-sidebar-toggle" className="text-white hover:bg-white/20" />
+                <h1 className="text-lg md:text-xl font-semibold font-display truncate text-white" data-testid="text-page-title">
                   <span className="hidden sm:inline">Super Admin Dashboard</span>
                   <span className="sm:hidden">Admin</span>
                 </h1>
@@ -3803,10 +3803,10 @@ export default function SuperAdminDashboard() {
               <div className="flex items-center gap-1 md:gap-4">
                 {/* Search - Hide on very small screens, show as icon only on medium screens */}
                 <div className="relative hidden sm:block">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-white/70 w-4 h-4" />
                   <Input
                     placeholder="Search..."
-                    className="pl-10 w-32 md:w-64"
+                    className="pl-10 w-32 md:w-64 bg-white/20 border-white/30 text-white placeholder:text-white/70"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     data-testid="input-search"
@@ -3814,7 +3814,7 @@ export default function SuperAdminDashboard() {
                 </div>
 
                 {/* Search icon for mobile */}
-                <Button variant="ghost" size="sm" className="sm:hidden" data-testid="button-search-mobile">
+                <Button variant="ghost" size="sm" className="sm:hidden text-white hover:bg-white/20" data-testid="button-search-mobile">
                   <Search className="w-4 h-4" />
                 </Button>
 
@@ -3825,7 +3825,7 @@ export default function SuperAdminDashboard() {
                       variant="ghost" 
                       size="sm" 
                       data-testid="button-notifications"
-                      className="relative"
+                      className="relative text-white hover:bg-white/20"
                     >
                       <Bell className="w-4 h-4" />
                       {notifications.filter(n => !n.isRead).length > 0 && (
@@ -3907,7 +3907,7 @@ export default function SuperAdminDashboard() {
                 </Popover>
 
                 {/* Refresh */}
-                <Button variant="ghost" size="sm" onClick={handleRefresh} data-testid="button-refresh">
+                <Button variant="ghost" size="sm" onClick={handleRefresh} data-testid="button-refresh" className="text-white hover:bg-white/20">
                   <RefreshCw className="w-4 h-4" />
                 </Button>
               </div>
