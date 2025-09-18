@@ -836,6 +836,60 @@ export class DatabaseStorage implements IStorage {
     return message;
   }
 
+  async updateChatMessage(messageId: string, content: string, userId: string): Promise<EnhancedChatMessage | null> {
+    // First check if message exists and belongs to user
+    const existingMessage = await db
+      .select()
+      .from(chatMessages)
+      .where(and(eq(chatMessages.id, messageId), eq(chatMessages.userId, userId)))
+      .limit(1);
+    
+    if (existingMessage.length === 0) {
+      return null;
+    }
+
+    const [updatedMessage] = await db
+      .update(chatMessages)
+      .set({ 
+        content, 
+        isEdited: true, 
+        editedAt: new Date() 
+      })
+      .where(eq(chatMessages.id, messageId))
+      .returning();
+    
+    return updatedMessage;
+  }
+
+  async deleteChatMessage(messageId: string, userId: string): Promise<boolean> {
+    // First check if message exists and belongs to user
+    const existingMessage = await db
+      .select()
+      .from(chatMessages)
+      .where(and(eq(chatMessages.id, messageId), eq(chatMessages.userId, userId)))
+      .limit(1);
+    
+    if (existingMessage.length === 0) {
+      return false;
+    }
+
+    await db
+      .delete(chatMessages)
+      .where(eq(chatMessages.id, messageId));
+    
+    return true;
+  }
+
+  async getChatMessage(messageId: string): Promise<EnhancedChatMessage | null> {
+    const [message] = await db
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.id, messageId))
+      .limit(1);
+    
+    return message || null;
+  }
+
   // Enhanced chat room management
   async createEnhancedChatRoom(roomData: InsertChatRoom): Promise<EnhancedChatRoom> {
     const [room] = await db.insert(chatRooms).values(roomData).returning();

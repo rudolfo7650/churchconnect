@@ -576,23 +576,6 @@ export type ChatMessage = typeof chatMessages.$inferSelect;
 export type ChatRoomMember = typeof chatRoomMembers.$inferSelect;
 export type UserPresence = typeof userPresence.$inferSelect;
 
-// Chat-related insert schemas
-export const insertChatRoomSchema = createInsertSchema(chatRooms).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-});
-
-export const insertChatMessageSchema = createInsertSchema(chatMessages).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-  isEdited: true,
-  editedAt: true,
-});
-
-export type InsertChatRoom = z.infer<typeof insertChatRoomSchema>;
-export type InsertChatMessage = z.infer<typeof insertChatMessageSchema>;
 export type LiveStreamViewer = typeof liveStreamViewers.$inferSelect;
 
 // Birthday & Anniversary Management Tables

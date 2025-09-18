@@ -804,6 +804,104 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Enhanced Chat Message Management
+  app.put('/api/chat-rooms/:roomId/messages/:messageId', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId, messageId } = req.params;
+      const { content } = req.body;
+      
+      if (!content || !content.trim()) {
+        return res.status(400).json({ message: 'Message content is required' });
+      }
+
+      const updatedMessage = await storage.updateChatMessage(messageId, content.trim(), req.userId);
+      
+      if (!updatedMessage) {
+        return res.status(404).json({ message: 'Message not found or unauthorized' });
+      }
+
+      res.json(updatedMessage);
+    } catch (error) {
+      console.error('Update chat message error:', error);
+      res.status(500).json({ message: 'Failed to update message' });
+    }
+  });
+
+  app.delete('/api/chat-rooms/:roomId/messages/:messageId', requireAuth, async (req: any, res) => {
+    try {
+      const { roomId, messageId } = req.params;
+      
+      const deleted = await storage.deleteChatMessage(messageId, req.userId);
+      
+      if (!deleted) {
+        return res.status(404).json({ message: 'Message not found or unauthorized' });
+      }
+
+      res.json({ message: 'Message deleted successfully' });
+    } catch (error) {
+      console.error('Delete chat message error:', error);
+      res.status(500).json({ message: 'Failed to delete message' });
+    }
+  });
+
+  // Object Storage API for file uploads
+  app.get('/objects/:objectPath(*)', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.userId;
+      const objectStorageService = new (require('./objectStorage').ObjectStorageService)();
+      const objectFile = await objectStorageService.getObjectEntityFile(req.path);
+      const canAccess = await objectStorageService.canAccessObjectEntity({
+        objectFile,
+        userId: userId,
+        requestedPermission: require('./objectAcl').ObjectPermission.READ,
+      });
+      if (!canAccess) {
+        return res.sendStatus(401);
+      }
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error('Error accessing object:', error);
+      if (error instanceof require('./objectStorage').ObjectNotFoundError) {
+        return res.sendStatus(404);
+      }
+      return res.sendStatus(500);
+    }
+  });
+
+  app.post('/api/objects/upload', requireAuth, async (req: any, res) => {
+    try {
+      const objectStorageService = new (require('./objectStorage').ObjectStorageService)();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error('Error getting upload URL:', error);
+      res.status(500).json({ error: 'Failed to get upload URL' });
+    }
+  });
+
+  app.put('/api/chat-attachments', requireAuth, async (req: any, res) => {
+    try {
+      if (!req.body.attachmentURL) {
+        return res.status(400).json({ error: 'attachmentURL is required' });
+      }
+
+      const userId = req.userId;
+      const objectStorageService = new (require('./objectStorage').ObjectStorageService)();
+      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(
+        req.body.attachmentURL,
+        {
+          owner: userId,
+          visibility: "private", // Chat attachments are private by default
+        },
+      );
+
+      res.status(200).json({ objectPath });
+    } catch (error) {
+      console.error('Error setting chat attachment policy:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // Live Streaming API
   app.get('/api/live-streams', requireAuth, async (req: any, res) => {
     try {
@@ -2413,6 +2511,39 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
           case 'new_message':
             // Broadcast new message to all room members across dashboards
             if (data.chatRoomId) {
+              broadcastToRoom(data.chatRoomId, {
+                type: 'message_received',
+                message: data.message,
+                chatRoomId: data.chatRoomId
+              });
+            }
+            break;
+
+          case 'edit_message':
+            // Broadcast message edit to all room members
+            if (data.chatRoomId && data.message) {
+              broadcastToRoom(data.chatRoomId, {
+                type: 'message_edited',
+                message: data.message,
+                chatRoomId: data.chatRoomId
+              });
+            }
+            break;
+
+          case 'delete_message':
+            // Broadcast message deletion to all room members
+            if (data.chatRoomId && data.messageId) {
+              broadcastToRoom(data.chatRoomId, {
+                type: 'message_deleted',
+                messageId: data.messageId,
+                chatRoomId: data.chatRoomId
+              });
+            }
+            break;
+
+          case 'file_uploaded':
+            // Broadcast file upload to all room members
+            if (data.chatRoomId && data.message) {
               broadcastToRoom(data.chatRoomId, {
                 type: 'message_received',
                 message: data.message,
