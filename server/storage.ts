@@ -43,7 +43,10 @@ import {
   type SubscriptionPlan,
   type ChurchSubscription,
   type InsertSubscriptionPlan,
-  type InsertChurchSubscription
+  type InsertChurchSubscription,
+  paymentProviders,
+  type PaymentProvider,
+  type InsertPaymentProvider
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, count, sql } from "drizzle-orm";
@@ -140,6 +143,14 @@ export interface IStorage {
   updateSubscriptionPlan(planId: string, updates: Partial<InsertSubscriptionPlan>): Promise<SubscriptionPlan>;
   deleteSubscriptionPlan(planId: string): Promise<void>;
   updateChurchSubscription(subscriptionId: string, updates: Partial<InsertChurchSubscription>): Promise<ChurchSubscription>;
+
+  // Payment provider operations
+  getAllPaymentProviders(): Promise<PaymentProvider[]>;
+  getPaymentProvider(id: string): Promise<PaymentProvider | undefined>;
+  createPaymentProvider(provider: InsertPaymentProvider): Promise<PaymentProvider>;
+  updatePaymentProvider(id: string, updates: Partial<InsertPaymentProvider>): Promise<PaymentProvider>;
+  deletePaymentProvider(id: string): Promise<void>;
+  testPaymentProviderConnection(id: string): Promise<boolean>;
 
   // Analytics operations (Super Admin)
   getGlobalAnalytics(): Promise<any>;
@@ -918,6 +929,75 @@ export class DatabaseStorage implements IStorage {
       .where(eq(churchSubscriptions.id, subscriptionId))
       .returning();
     return updatedSubscription;
+  }
+
+  // Payment provider operations
+  async getAllPaymentProviders(): Promise<PaymentProvider[]> {
+    return await db.select().from(paymentProviders).orderBy(desc(paymentProviders.createdAt));
+  }
+
+  async getPaymentProvider(id: string): Promise<PaymentProvider | undefined> {
+    const [provider] = await db
+      .select()
+      .from(paymentProviders)
+      .where(eq(paymentProviders.id, id));
+    return provider;
+  }
+
+  async createPaymentProvider(provider: InsertPaymentProvider): Promise<PaymentProvider> {
+    const [newProvider] = await db
+      .insert(paymentProviders)
+      .values(provider)
+      .returning();
+    return newProvider;
+  }
+
+  async updatePaymentProvider(id: string, updates: Partial<InsertPaymentProvider>): Promise<PaymentProvider> {
+    const [updatedProvider] = await db
+      .update(paymentProviders)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(paymentProviders.id, id))
+      .returning();
+    return updatedProvider;
+  }
+
+  async deletePaymentProvider(id: string): Promise<void> {
+    await db
+      .delete(paymentProviders)
+      .where(eq(paymentProviders.id, id));
+  }
+
+  async testPaymentProviderConnection(id: string): Promise<boolean> {
+    // Basic connection test - could be enhanced with actual API calls
+    try {
+      const provider = await this.getPaymentProvider(id);
+      if (!provider) return false;
+      
+      // Update connection check timestamp
+      await db
+        .update(paymentProviders)
+        .set({ 
+          lastConnectionCheck: new Date(),
+          connectionError: null,
+          updatedAt: new Date() 
+        })
+        .where(eq(paymentProviders.id, id));
+      
+      return true;
+    } catch (error) {
+      // Update connection error
+      await db
+        .update(paymentProviders)
+        .set({ 
+          lastConnectionCheck: new Date(),
+          connectionError: (error as Error).message,
+          isConnected: false,
+          updatedAt: new Date() 
+        })
+        .where(eq(paymentProviders.id, id));
+      
+      return false;
+    }
   }
 }
 

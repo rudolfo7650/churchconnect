@@ -325,6 +325,31 @@ export const commissionSettings = pgTable("commission_settings", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Payment providers enum
+export const paymentProviderEnum = pgEnum("payment_provider", ["stripe", "paypal", "flutterwave", "other"]);
+
+// Payment providers table
+export const paymentProviders = pgTable("payment_providers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(), // Stripe, PayPal, Flutterwave, etc.
+  provider: paymentProviderEnum("provider").notNull(),
+  isEnabled: boolean("is_enabled").default(false),
+  isConnected: boolean("is_connected").default(false), // API test connection status
+  apiKeyLast4: text("api_key_last4"), // Last 4 chars of API key for display
+  webhookUrl: text("webhook_url"),
+  webhookSecret: text("webhook_secret"), // Encrypted webhook secret
+  testMode: boolean("test_mode").default(true),
+  supportedCurrencies: text("supported_currencies").array().default(sql`ARRAY['USD']::text[]`), // JSON array of supported currencies
+  features: text("features").array().default(sql`ARRAY[]::text[]`), // checkout, recurring, refunds, etc.
+  configuration: text("configuration"), // JSON config for provider-specific settings
+  lastConnectionCheck: timestamp("last_connection_check"),
+  connectionError: text("connection_error"),
+  monthlyVolume: decimal("monthly_volume", { precision: 15, scale: 2 }).default("0.00"),
+  totalTransactions: integer("total_transactions").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Zod schemas for validation
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -411,6 +436,17 @@ export const insertCommissionSettingSchema = createInsertSchema(commissionSettin
   updatedAt: true,
 });
 
+export const insertPaymentProviderSchema = createInsertSchema(paymentProviders).omit({
+  id: true,
+  isConnected: true,
+  lastConnectionCheck: true,
+  connectionError: true,
+  monthlyVolume: true,
+  totalTransactions: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Types for TypeScript
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -451,6 +487,9 @@ export type InsertTransaction = z.infer<typeof insertTransactionSchema>;
 
 export type CommissionSetting = typeof commissionSettings.$inferSelect;
 export type InsertCommissionSetting = z.infer<typeof insertCommissionSettingSchema>;
+
+export type PaymentProvider = typeof paymentProviders.$inferSelect;
+export type InsertPaymentProvider = z.infer<typeof insertPaymentProviderSchema>;
 
 export type EventRegistration = typeof eventRegistrations.$inferSelect;
 export type Prayer = typeof prayers.$inferSelect;

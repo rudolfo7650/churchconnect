@@ -1389,6 +1389,145 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Payment provider management routes (Super Admin only)
+  
+  // GET /api/super-admin/payment-providers - Get all payment providers
+  app.get('/api/super-admin/payment-providers', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const providers = await storage.getAllPaymentProviders();
+      
+      // Create safe DTO - only return non-sensitive fields
+      const safeProviders = providers.map(provider => ({
+        id: provider.id,
+        name: provider.name,
+        provider: provider.provider,
+        isEnabled: provider.isEnabled,
+        isConnected: provider.isConnected,
+        webhookUrl: provider.webhookUrl,
+        testMode: provider.testMode,
+        supportedCurrencies: provider.supportedCurrencies,
+        features: provider.features,
+        apiKeyLast4: provider.apiKeyLast4,
+        lastConnectionCheck: provider.lastConnectionCheck,
+        connectionError: provider.connectionError,
+        monthlyVolume: provider.monthlyVolume,
+        transactionCount: provider.transactionCount,
+        createdAt: provider.createdAt,
+        updatedAt: provider.updatedAt
+      }));
+      res.json(safeProviders);
+    } catch (error: any) {
+      console.error('Get payment providers error:', error);
+      res.status(500).json({ message: 'Failed to fetch payment providers' });
+    }
+  });
+
+  // POST /api/super-admin/payment-providers - Create new payment provider
+  app.post('/api/super-admin/payment-providers', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { insertPaymentProviderSchema } = await import('@shared/schema');
+      const validatedData = insertPaymentProviderSchema.parse(req.body);
+      const newProvider = await storage.createPaymentProvider(validatedData);
+      
+      // Create safe DTO - only return non-sensitive fields
+      const safeProvider = {
+        id: newProvider.id,
+        name: newProvider.name,
+        provider: newProvider.provider,
+        isEnabled: newProvider.isEnabled,
+        isConnected: newProvider.isConnected,
+        webhookUrl: newProvider.webhookUrl,
+        testMode: newProvider.testMode,
+        supportedCurrencies: newProvider.supportedCurrencies,
+        features: newProvider.features,
+        apiKeyLast4: newProvider.apiKeyLast4,
+        lastConnectionCheck: newProvider.lastConnectionCheck,
+        connectionError: newProvider.connectionError,
+        monthlyVolume: newProvider.monthlyVolume,
+        transactionCount: newProvider.transactionCount,
+        createdAt: newProvider.createdAt,
+        updatedAt: newProvider.updatedAt
+      };
+      res.status(201).json(safeProvider);
+    } catch (error: any) {
+      console.error('Create payment provider error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create payment provider' });
+    }
+  });
+
+  // PATCH /api/super-admin/payment-providers/:providerId - Update payment provider
+  app.patch('/api/super-admin/payment-providers/:providerId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { providerId } = req.params;
+      const { insertPaymentProviderSchema } = await import('@shared/schema');
+      
+      // Allow partial updates by making all fields optional
+      const partialSchema = insertPaymentProviderSchema.partial();
+      const validatedData = partialSchema.parse(req.body);
+
+      const updatedProvider = await storage.updatePaymentProvider(providerId, validatedData);
+      
+      // Create safe DTO - only return non-sensitive fields
+      const safeProvider = {
+        id: updatedProvider.id,
+        name: updatedProvider.name,
+        provider: updatedProvider.provider,
+        isEnabled: updatedProvider.isEnabled,
+        isConnected: updatedProvider.isConnected,
+        webhookUrl: updatedProvider.webhookUrl,
+        testMode: updatedProvider.testMode,
+        supportedCurrencies: updatedProvider.supportedCurrencies,
+        features: updatedProvider.features,
+        apiKeyLast4: updatedProvider.apiKeyLast4,
+        lastConnectionCheck: updatedProvider.lastConnectionCheck,
+        connectionError: updatedProvider.connectionError,
+        monthlyVolume: updatedProvider.monthlyVolume,
+        transactionCount: updatedProvider.transactionCount,
+        createdAt: updatedProvider.createdAt,
+        updatedAt: updatedProvider.updatedAt
+      };
+      res.json(safeProvider);
+    } catch (error: any) {
+      console.error('Update payment provider error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update payment provider' });
+    }
+  });
+
+  // DELETE /api/super-admin/payment-providers/:providerId - Delete payment provider
+  app.delete('/api/super-admin/payment-providers/:providerId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { providerId } = req.params;
+      await storage.deletePaymentProvider(providerId);
+      res.json({ message: 'Payment provider deleted successfully' });
+    } catch (error: any) {
+      console.error('Delete payment provider error:', error);
+      res.status(500).json({ message: 'Failed to delete payment provider' });
+    }
+  });
+
+  // POST /api/super-admin/payment-providers/:providerId/test - Test payment provider connection
+  app.post('/api/super-admin/payment-providers/:providerId/test', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { providerId } = req.params;
+      const isConnected = await storage.testPaymentProviderConnection(providerId);
+      
+      res.json({ 
+        providerId,
+        connected: isConnected,
+        testedAt: new Date().toISOString()
+      });
+    } catch (error: any) {
+      console.error('Test payment provider connection error:', error);
+      res.status(500).json({ message: 'Failed to test payment provider connection' });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;

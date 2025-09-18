@@ -55,7 +55,9 @@ import type {
   SubscriptionPlan,
   ChurchSubscription,
   InsertSubscriptionPlan,
-  InsertChurchSubscription
+  InsertChurchSubscription,
+  PaymentProvider,
+  InsertPaymentProvider
 } from "@shared/schema";
 import { insertChurchSchema } from "@shared/schema";
 
@@ -96,6 +98,13 @@ export default function SuperAdminDashboard() {
   const [subscriptionSearchQuery, setSubscriptionSearchQuery] = useState('');
   const [planStatusFilter, setPlanStatusFilter] = useState<string>('all');
   const [subscriptionStatusFilter, setSubscriptionStatusFilter] = useState<string>('all');
+
+  // Payment provider management state
+  const [paymentProviderSearchQuery, setPaymentProviderSearchQuery] = useState('');
+  const [paymentProviderStatusFilter, setPaymentProviderStatusFilter] = useState<string>('all');
+  const [addProviderDialogOpen, setAddProviderDialogOpen] = useState(false);
+  const [editProviderDialogOpen, setEditProviderDialogOpen] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState<PaymentProvider | null>(null);
 
   // Add Church form
   const form = useForm<InsertChurch>({
@@ -218,6 +227,90 @@ export default function SuperAdminDashboard() {
       toast({
         title: "Error",
         description: error.message || "Failed to update featured status",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Payment provider mutations
+  const createProviderMutation = useMutation({
+    mutationFn: async (data: InsertPaymentProvider) => {
+      return apiRequest('POST', '/api/super-admin/payment-providers', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/payment-providers'] });
+      toast({
+        title: "Success",
+        description: "Payment provider created successfully!"
+      });
+      setAddProviderDialogOpen(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error", 
+        description: error.message || "Failed to create payment provider",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const updateProviderMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<InsertPaymentProvider> }) => {
+      return apiRequest('PATCH', `/api/super-admin/payment-providers/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/payment-providers'] });
+      toast({
+        title: "Success",
+        description: "Payment provider updated successfully!"
+      });
+      setEditProviderDialogOpen(false);
+      setSelectedProvider(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update payment provider", 
+        variant: "destructive"
+      });
+    }
+  });
+
+  const deleteProviderMutation = useMutation({
+    mutationFn: async (providerId: string) => {
+      return apiRequest('DELETE', `/api/super-admin/payment-providers/${providerId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/payment-providers'] });
+      toast({
+        title: "Success",
+        description: "Payment provider deleted successfully!"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete payment provider",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const testProviderMutation = useMutation({
+    mutationFn: async (providerId: string) => {
+      return apiRequest('POST', `/api/super-admin/payment-providers/${providerId}/test`);
+    },
+    onSuccess: (data, providerId) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/payment-providers'] });
+      toast({
+        title: "Success",
+        description: "Payment provider connection tested successfully!"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to test payment provider connection",
         variant: "destructive"
       });
     }
@@ -521,6 +614,12 @@ export default function SuperAdminDashboard() {
     select: (data) => data || []
   });
 
+  // Payment provider queries
+  const { data: paymentProviders = [], isLoading: providersLoading } = useQuery<PaymentProvider[]>({
+    queryKey: ['/api/super-admin/payment-providers'],
+    select: (data) => data || []
+  });
+
   const { data: globalActivity = [] } = useQuery<Array<{
     id: string;
     action: string;
@@ -753,6 +852,36 @@ export default function SuperAdminDashboard() {
 
     return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [churchSubscriptions, subscriptionStatusFilter, subscriptionSearchQuery, churches, subscriptionPlans]);
+
+  // Filtered payment provider data
+  const filteredPaymentProviders = useMemo(() => {
+    let filtered = paymentProviders;
+
+    // Filter by status
+    if (paymentProviderStatusFilter !== 'all') {
+      filtered = filtered.filter(provider => {
+        switch (paymentProviderStatusFilter) {
+          case 'enabled': return provider.isEnabled;
+          case 'disabled': return !provider.isEnabled;
+          case 'connected': return provider.isConnected;
+          case 'disconnected': return !provider.isConnected;
+          default: return true;
+        }
+      });
+    }
+
+    // Filter by search query
+    if (paymentProviderSearchQuery) {
+      return filtered.filter(provider => 
+        provider.name?.toLowerCase().includes(paymentProviderSearchQuery.toLowerCase()) ||
+        provider.provider?.toLowerCase().includes(paymentProviderSearchQuery.toLowerCase()) ||
+        provider.webhookUrl?.toLowerCase().includes(paymentProviderSearchQuery.toLowerCase()) ||
+        provider.apiKeyLast4?.toLowerCase().includes(paymentProviderSearchQuery.toLowerCase())
+      );
+    }
+
+    return filtered.sort((a, b) => new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime());
+  }, [paymentProviders, paymentProviderStatusFilter, paymentProviderSearchQuery]);
 
   // Get counts for badges based on real data
   const inactiveChurchCount = churches.filter(c => !c.isActive).length;
@@ -2036,6 +2165,285 @@ export default function SuperAdminDashboard() {
     </div>
   );
 
+  // Payment Provider Management renderer
+  const renderPayments = () => (
+    <div className="space-y-6">
+      {/* Payment Providers Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold" data-testid="heading-payment-providers">Payments & Plugins</h2>
+          <p className="text-muted-foreground">Manage payment providers and plugin configurations</p>
+        </div>
+        <Button 
+          onClick={() => setAddProviderDialogOpen(true)}
+          data-testid="button-add-provider"
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          Add Provider
+        </Button>
+      </div>
+
+      {/* Add Provider Dialog */}
+      <Dialog open={addProviderDialogOpen} onOpenChange={setAddProviderDialogOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Add Payment Provider</DialogTitle>
+            <DialogDescription>
+              Configure a new payment provider for church transactions
+            </DialogDescription>
+          </DialogHeader>
+          <AddProviderFormComponent 
+            onSuccess={() => setAddProviderDialogOpen(false)}
+            mutation={createProviderMutation}
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Provider Dialog */}
+      <Dialog open={editProviderDialogOpen} onOpenChange={setEditProviderDialogOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Edit Payment Provider</DialogTitle>
+            <DialogDescription>
+              Update payment provider configuration
+            </DialogDescription>
+          </DialogHeader>
+          {selectedProvider && (
+            <EditProviderFormComponent 
+              provider={selectedProvider}
+              onSuccess={() => {
+                setEditProviderDialogOpen(false);
+                setSelectedProvider(null);
+              }}
+              mutation={updateProviderMutation}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Provider Controls */}
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className="flex-1 relative">
+          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search providers by name, type, webhook URL..."
+            value={paymentProviderSearchQuery}
+            onChange={(e) => setPaymentProviderSearchQuery(e.target.value)}
+            className="pl-10"
+            data-testid="input-search-providers"
+          />
+        </div>
+        <Select value={paymentProviderStatusFilter} onValueChange={setPaymentProviderStatusFilter}>
+          <SelectTrigger className="w-48" data-testid="select-provider-status-filter">
+            <Filter className="mr-2 h-4 w-4" />
+            <SelectValue placeholder="Filter by status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="enabled">Enabled</SelectItem>
+            <SelectItem value="disabled">Disabled</SelectItem>
+            <SelectItem value="connected">Connected</SelectItem>
+            <SelectItem value="disconnected">Disconnected</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Provider Analytics Cards */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Providers</CardTitle>
+            <CreditCard className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-total-providers">{filteredPaymentProviders.length}</div>
+            <p className="text-xs text-muted-foreground">Payment providers configured</p>
+          </CardContent>
+        </Card>
+        
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Enabled</CardTitle>
+            <CheckCircle className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-enabled-providers">
+              {filteredPaymentProviders.filter(p => p.isEnabled).length}
+            </div>
+            <p className="text-xs text-muted-foreground">Active providers</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Connected</CardTitle>
+            <Activity className="h-4 w-4 text-blue-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-connected-providers">
+              {filteredPaymentProviders.filter(p => p.isConnected).length}
+            </div>
+            <p className="text-xs text-muted-foreground">API connections active</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Monthly Volume</CardTitle>
+            <DollarSign className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-monthly-volume">
+              ${filteredPaymentProviders.reduce((sum, p) => sum + Number(p.monthlyVolume || 0), 0).toLocaleString()}
+            </div>
+            <p className="text-xs text-muted-foreground">Estimated processing volume</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Providers Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Payment Providers ({filteredPaymentProviders.length})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {providersLoading ? (
+            <div className="space-y-4">
+              {[...Array(5)].map((_, i) => (
+                <Skeleton key={i} className="h-16 w-full" />
+              ))}
+            </div>
+          ) : filteredPaymentProviders.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <CreditCard className="mx-auto h-12 w-12 text-muted-foreground" />
+              <h3 className="mt-4 text-lg font-semibold">No Payment Providers</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {paymentProviders.length === 0 
+                  ? 'Get started by adding your first payment provider'
+                  : 'No providers match your current filters'
+                }
+              </p>
+              {paymentProviders.length === 0 && (
+                <Button className="mt-4" data-testid="button-add-first-provider">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Payment Provider
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Provider</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Connection</TableHead>
+                    <TableHead>API Key</TableHead>
+                    <TableHead>Monthly Volume</TableHead>
+                    <TableHead>Last Check</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredPaymentProviders.map((provider) => (
+                    <TableRow key={provider.id} data-testid={`row-provider-${provider.id}`}>
+                      <TableCell>
+                        <div className="font-medium">{provider.name}</div>
+                        {provider.webhookUrl && (
+                          <div className="text-sm text-muted-foreground">
+                            Webhook: {provider.webhookUrl.substring(0, 50)}...
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="capitalize">
+                          {provider.provider}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={provider.isEnabled ? 'default' : 'secondary'}>
+                          {provider.isEnabled ? 'Enabled' : 'Disabled'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={provider.isConnected ? 'default' : 'destructive'}>
+                            {provider.isConnected ? 'Connected' : 'Disconnected'}
+                          </Badge>
+                          {provider.connectionError && (
+                            <AlertTriangle className="h-4 w-4 text-red-500" />
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {provider.apiKeyLast4 ? `****${provider.apiKeyLast4}` : 'Not set'}
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-sm">
+                          ${Number(provider.monthlyVolume || 0).toLocaleString()}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {provider.totalTransactions || 0} transactions
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {provider.lastConnectionCheck ? (
+                          <div className="text-sm">
+                            {new Date(provider.lastConnectionCheck).toLocaleDateString()}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">Never</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedProvider(provider);
+                              setEditProviderDialogOpen(true);
+                            }}
+                            data-testid={`button-edit-provider-${provider.id}`}
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => testProviderMutation.mutate(provider.id)}
+                            disabled={testProviderMutation.isPending}
+                            data-testid={`button-test-provider-${provider.id}`}
+                          >
+                            <TestTube className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              if (confirm(`Are you sure you want to delete ${provider.name}? This action cannot be undone.`)) {
+                                deleteProviderMutation.mutate(provider.id);
+                              }
+                            }}
+                            disabled={deleteProviderMutation.isPending}
+                            data-testid={`button-delete-provider-${provider.id}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+
   // Subscription Management sections renderer
   const renderSubscriptions = () => (
     <div className="space-y-6">
@@ -2382,7 +2790,7 @@ export default function SuperAdminDashboard() {
       case 'subscriptions':
         return renderSubscriptions();
       case 'payments':
-        return renderPlaceholder('Payments & Plugins', 'Manage active payment providers (Stripe, PayPal, Flutterwave)');
+        return renderPayments();
       case 'platform-settings':
         return renderPlaceholder('Platform Settings', 'Commission %, currency, global branding, email templates');
       case 'announcements':
@@ -2399,6 +2807,204 @@ export default function SuperAdminDashboard() {
   const sidebarStyle = {
     "--sidebar-width": "20rem",
     "--sidebar-width-icon": "4rem",
+  };
+
+  // Add Provider Form Component
+  const AddProviderFormComponent = ({ onSuccess, mutation }: { 
+    onSuccess: () => void; 
+    mutation: any; 
+  }) => {
+    const providerForm = useForm<InsertPaymentProvider>({
+      resolver: zodResolver(insertPaymentProviderSchema),
+      defaultValues: {
+        name: '',
+        provider: 'stripe',
+        isEnabled: true,
+        isConnected: false,
+        testMode: true,
+        supportedCurrencies: ['USD'],
+        features: [],
+        monthlyVolume: '0.00',
+        transactionCount: 0
+      }
+    });
+
+    const handleSubmit = (data: InsertPaymentProvider) => {
+      mutation.mutate(data);
+    };
+
+    return (
+      <Form {...providerForm}>
+        <form onSubmit={providerForm.handleSubmit(handleSubmit)} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <FormField
+              control={providerForm.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Provider Name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="My Stripe Account" {...field} data-testid="input-provider-name" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={providerForm.control}
+              name="provider"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Provider Type</FormLabel>
+                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger data-testid="select-provider-type">
+                        <SelectValue placeholder="Select provider" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="stripe">Stripe</SelectItem>
+                      <SelectItem value="paypal">PayPal</SelectItem>
+                      <SelectItem value="flutterwave">Flutterwave</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+
+          <FormField
+            control={providerForm.control}
+            name="webhookUrl"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Webhook URL</FormLabel>
+                <FormControl>
+                  <Input placeholder="https://api.example.com/webhooks/stripe" {...field} data-testid="input-webhook-url" />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <div className="flex items-center justify-end space-x-2 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onSuccess()}
+              data-testid="button-cancel-provider"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={mutation.isPending}
+              data-testid="button-save-provider"
+            >
+              {mutation.isPending ? "Creating..." : "Create Provider"}
+            </Button>
+          </div>
+        </form>
+      </Form>
+    );
+  };
+
+  // Edit Provider Form Component  
+  const EditProviderFormComponent = ({ provider, onSuccess, mutation }: {
+    provider: PaymentProvider;
+    onSuccess: () => void;
+    mutation: any;
+  }) => {
+    const editForm = useForm<Partial<InsertPaymentProvider>>({
+      resolver: zodResolver(insertPaymentProviderSchema.partial()),
+      defaultValues: {
+        name: provider.name,
+        provider: provider.provider,
+        isEnabled: provider.isEnabled,
+        webhookUrl: provider.webhookUrl || '',
+        testMode: provider.testMode
+      }
+    });
+
+    const handleSubmit = (data: Partial<InsertPaymentProvider>) => {
+      mutation.mutate({ id: provider.id, data });
+    };
+
+    return (
+      <Form {...editForm}>
+        <form onSubmit={editForm.handleSubmit(handleSubmit)} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <FormField
+              control={editForm.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Provider Name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="My Stripe Account" {...field} data-testid="input-edit-provider-name" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={editForm.control}
+              name="isEnabled"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-base">Enabled</FormLabel>
+                    <FormDescription>
+                      Enable this payment provider for transactions
+                    </FormDescription>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      data-testid="switch-provider-enabled"
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </div>
+
+          <FormField
+            control={editForm.control}
+            name="webhookUrl"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Webhook URL</FormLabel>
+                <FormControl>
+                  <Input placeholder="https://api.example.com/webhooks/stripe" {...field} data-testid="input-edit-webhook-url" />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <div className="flex items-center justify-end space-x2 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onSuccess()}
+              data-testid="button-cancel-edit-provider"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={mutation.isPending}
+              data-testid="button-update-provider"
+            >
+              {mutation.isPending ? "Updating..." : "Update Provider"}
+            </Button>
+          </div>
+        </form>
+      </Form>
+    );
   };
 
   return (
