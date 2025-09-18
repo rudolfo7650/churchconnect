@@ -109,6 +109,43 @@ export function EventDetailsDialog({ event, open, onOpenChange }: EventDetailsDi
   const isLoading = freeRegisterMutation.isPending || paidRegisterMutation.isPending || isProcessingPayment;
   const isSoldOut = Boolean(event?.maxAttendees && (event?.ticketsSold || 0) >= event.maxAttendees);
 
+  const handleShareEvent = async () => {
+    if (!event) return;
+    
+    const shareData = {
+      title: event.title,
+      text: `Join me at ${event.title}!`,
+      url: window.location.href
+    };
+
+    try {
+      // Use Web Share API if available (mostly mobile devices)
+      if (navigator.share) {
+        await navigator.share(shareData);
+        toast({
+          title: "Event shared!",
+          description: "Thank you for sharing this event",
+        });
+      } else {
+        // Fallback to clipboard
+        await navigator.clipboard.writeText(window.location.href);
+        toast({
+          title: "Link copied!",
+          description: "Event link has been copied to your clipboard",
+        });
+      }
+    } catch (error) {
+      // Handle share cancellation or clipboard errors
+      if (error instanceof Error && error.name !== 'AbortError') {
+        toast({
+          title: "Share failed",
+          description: "Unable to share the event. Please try again.",
+          variant: "destructive",
+        });
+      }
+    }
+  };
+
   if (!event) {
     return null;
   }
@@ -237,7 +274,12 @@ export function EventDetailsDialog({ event, open, onOpenChange }: EventDetailsDi
               )}
             </Button>
             
-            <Button variant="outline" className="flex-1 sm:flex-none">
+            <Button 
+              variant="outline" 
+              className="flex-1 sm:flex-none"
+              onClick={handleShareEvent}
+              data-testid={`button-share-${event.id}`}
+            >
               <Share2 className="w-4 h-4 mr-2" />
               Share Event
             </Button>
