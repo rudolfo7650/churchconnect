@@ -1303,6 +1303,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all donations across all churches (super admin only)
+  app.get('/api/super-admin/donations', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const donations = await storage.getAllDonations();
+      res.json(donations);
+    } catch (error) {
+      console.error('Get all donations admin error:', error);
+      res.status(500).json({ message: 'Failed to get all donations' });
+    }
+  });
+
+  // Get all transactions across all churches (super admin only)
+  app.get('/api/super-admin/transactions', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const transactions = await storage.getAllTransactions();
+      res.json(transactions);
+    } catch (error) {
+      console.error('Get all transactions admin error:', error);
+      res.status(500).json({ message: 'Failed to get all transactions' });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;

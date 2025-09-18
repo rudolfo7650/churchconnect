@@ -11,6 +11,8 @@ import {
   chatRooms,
   chatMessages,
   eventRegistrations,
+  donations,
+  transactions,
   liveStreams,
   liveStreamViewers,
   type User,
@@ -33,7 +35,9 @@ import {
   type CartItem,
   type LiveStream,
   type InsertLiveStream,
-  type LiveStreamViewer
+  type LiveStreamViewer,
+  type Donation,
+  type Transaction
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, count, sql } from "drizzle-orm";
@@ -116,6 +120,12 @@ export interface IStorage {
   joinLiveStream(streamId: string, userId: string): Promise<void>;
   leaveLiveStream(streamId: string, userId: string): Promise<void>;
   getStreamViewerCount(streamId: string): Promise<number>;
+
+  // Financial operations
+  getAllDonations(): Promise<Donation[]>;
+  getAllTransactions(): Promise<Transaction[]>;
+  getDonationsByChurch(churchId: string): Promise<Donation[]>;
+  getTransactionsByChurch(churchId: string): Promise<Transaction[]>;
 
   // Analytics operations (Super Admin)
   getGlobalAnalytics(): Promise<any>;
@@ -816,6 +826,37 @@ export class DatabaseStorage implements IStorage {
       activeMembers: Math.floor(userCount.count * 0.8), // Simulated
       engagement: Math.floor(Math.random() * 40 + 60) + '%' // Simulated 60-100%
     };
+  }
+
+  // Financial operations
+  async getAllDonations(): Promise<Donation[]> {
+    return await db
+      .select()
+      .from(donations)
+      .orderBy(desc(donations.createdAt));
+  }
+
+  async getAllTransactions(): Promise<Transaction[]> {
+    return await db
+      .select()
+      .from(transactions)
+      .orderBy(desc(transactions.createdAt));
+  }
+
+  async getDonationsByChurch(churchId: string): Promise<Donation[]> {
+    return await db
+      .select()
+      .from(donations)
+      .where(eq(donations.churchId, churchId))
+      .orderBy(desc(donations.createdAt));
+  }
+
+  async getTransactionsByChurch(churchId: string): Promise<Transaction[]> {
+    return await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.churchId, churchId))
+      .orderBy(desc(transactions.createdAt));
   }
 }
 

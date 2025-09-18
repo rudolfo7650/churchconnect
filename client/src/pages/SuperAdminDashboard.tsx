@@ -43,12 +43,13 @@ import {
   Play,
   Pause
 } from "lucide-react";
-import type { User, Church, InsertChurch, Event } from "@shared/schema";
+import type { User, Church, InsertChurch, Event, Donation, Transaction } from "@shared/schema";
 import { insertChurchSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
 type EventTab = 'all' | 'active' | 'inactive' | 'featured';
+type FinancialTab = 'donations' | 'transactions' | 'analytics';
 
 export default function SuperAdminDashboard() {
   const { toast } = useToast();
@@ -67,6 +68,13 @@ export default function SuperAdminDashboard() {
   const [eventTab, setEventTab] = useState<EventTab>('all');
   const [eventSearchQuery, setEventSearchQuery] = useState('');
   const [eventStatusFilter, setEventStatusFilter] = useState<string>('all');
+  
+  // Financial state
+  const [financialTab, setFinancialTab] = useState<FinancialTab>('donations');
+  const [donationSearchQuery, setDonationSearchQuery] = useState('');
+  const [transactionSearchQuery, setTransactionSearchQuery] = useState('');
+  const [donationTypeFilter, setDonationTypeFilter] = useState<string>('all');
+  const [transactionTypeFilter, setTransactionTypeFilter] = useState<string>('all');
 
   // Add Church form
   const form = useForm<InsertChurch>({
@@ -337,6 +345,104 @@ export default function SuperAdminDashboard() {
     });
   };
 
+  // Export donations to CSV
+  const exportDonations = () => {
+    if (filteredDonations.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "Please add some donations first or adjust your filters.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const csvData = filteredDonations.map(donation => {
+      const created = donation.createdAt ? new Date(donation.createdAt) : null;
+      // Find church and user names
+      const church = churches.find(c => c.id === donation.churchId);
+      const user = members.find(u => u.id === donation.userId);
+      return {
+        'Donor': user ? user.fullName : 'Anonymous',
+        'Church': church?.name || 'Unknown',
+        'Amount': `$${donation.amount}`,
+        'Type': donation.donationType,
+        'Frequency': donation.frequency || 'N/A',
+        'Status': donation.paymentStatus,
+        'Message': donation.donationMessage || '',
+        'Anonymous': donation.isAnonymous ? 'Yes' : 'No',
+        'Date': created ? created.toLocaleDateString() : ''
+      };
+    });
+
+    const csv = [
+      Object.keys(csvData[0]).join(','),
+      ...csvData.map(row => Object.values(row).map(val => `"${val}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `donations_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+
+    toast({
+      title: "Exported",
+      description: `${csvData.length} donations exported to CSV`
+    });
+  };
+
+  // Export transactions to CSV
+  const exportTransactions = () => {
+    if (filteredTransactions.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "Please add some transactions first or adjust your filters.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const csvData = filteredTransactions.map(transaction => {
+      const created = transaction.createdAt ? new Date(transaction.createdAt) : null;
+      // Find church and user names
+      const church = churches.find(c => c.id === transaction.churchId);
+      const user = members.find(u => u.id === transaction.userId);
+      return {
+        'User': user?.fullName || 'N/A',
+        'Church': church?.name || 'Unknown',
+        'Type': transaction.transactionType,
+        'Amount': `$${transaction.amount}`,
+        'Platform Fee': `$${transaction.platformFee}`,
+        'Church Amount': `$${transaction.churchAmount}`,
+        'Status': transaction.paymentStatus,
+        'Currency': transaction.currency?.toUpperCase() || 'USD',
+        'Description': transaction.description || '',
+        'Stripe ID': transaction.stripePaymentIntentId || '',
+        'Date': created ? created.toLocaleDateString() : ''
+      };
+    });
+
+    const csv = [
+      Object.keys(csvData[0]).join(','),
+      ...csvData.map(row => Object.values(row).map(val => `"${val}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+
+    toast({
+      title: "Exported",
+      description: `${csvData.length} transactions exported to CSV`
+    });
+  };
+
   // Fetch data for different sections with proper types
   const { data: globalAnalytics, isLoading: analyticsLoading } = useQuery<{
     totalUsers: number;
@@ -369,6 +475,17 @@ export default function SuperAdminDashboard() {
   // Events query
   const { data: events = [], isLoading: eventsLoading } = useQuery<Event[]>({
     queryKey: ['/api/super-admin/events'],
+    select: (data) => data || []
+  });
+
+  // Financial queries
+  const { data: donations = [], isLoading: donationsLoading } = useQuery<Donation[]>({
+    queryKey: ['/api/super-admin/donations'],
+    select: (data) => data || []
+  });
+
+  const { data: transactions = [], isLoading: transactionsLoading } = useQuery<Transaction[]>({
+    queryKey: ['/api/super-admin/transactions'],
     select: (data) => data || []
   });
 
@@ -515,6 +632,48 @@ export default function SuperAdminDashboard() {
 
     return filtered;
   }, [events, eventTab, eventSearchQuery, eventStatusFilter]);
+
+  // Filter donations
+  const filteredDonations = useMemo(() => {
+    let filtered = donations;
+
+    // Filter by donation type
+    if (donationTypeFilter && donationTypeFilter !== 'all') {
+      filtered = filtered.filter(d => d.donationType === donationTypeFilter);
+    }
+
+    // Filter by search query (donor name from user relation, amount, message)
+    if (donationSearchQuery) {
+      filtered = filtered.filter(d => 
+        (d.donationMessage && d.donationMessage.toLowerCase().includes(donationSearchQuery.toLowerCase())) ||
+        d.amount.toString().includes(donationSearchQuery.toLowerCase()) ||
+        (d.stripePaymentIntentId && d.stripePaymentIntentId.toLowerCase().includes(donationSearchQuery.toLowerCase()))
+      );
+    }
+
+    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [donations, donationTypeFilter, donationSearchQuery]);
+
+  // Filter transactions  
+  const filteredTransactions = useMemo(() => {
+    let filtered = transactions;
+
+    // Filter by transaction type
+    if (transactionTypeFilter && transactionTypeFilter !== 'all') {
+      filtered = filtered.filter(t => t.transactionType === transactionTypeFilter);
+    }
+
+    // Filter by search query (description, amount, payment status)
+    if (transactionSearchQuery) {
+      filtered = filtered.filter(t => 
+        (t.description && t.description.toLowerCase().includes(transactionSearchQuery.toLowerCase())) ||
+        t.amount.toString().includes(transactionSearchQuery.toLowerCase()) ||
+        (t.stripePaymentIntentId && t.stripePaymentIntentId.toLowerCase().includes(transactionSearchQuery.toLowerCase()))
+      );
+    }
+
+    return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [transactions, transactionTypeFilter, transactionSearchQuery]);
 
   // Get counts for badges based on real data
   const inactiveChurchCount = churches.filter(c => !c.isActive).length;
@@ -1393,6 +1552,411 @@ export default function SuperAdminDashboard() {
     </div>
   );
 
+  // Financial sections renderer
+  const renderFinancial = () => (
+    <div className="space-y-6">
+      {/* Financial Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold">Financial Oversight</h2>
+          <p className="text-muted-foreground">Monitor donations, transactions, and platform revenue across all churches</p>
+        </div>
+      </div>
+
+      {/* Financial Tabs */}
+      <div className="flex space-x-1 bg-muted p-1 rounded-md w-fit">
+        {(['donations', 'transactions', 'analytics'] as FinancialTab[]).map((tab) => (
+          <Button
+            key={tab}
+            variant={financialTab === tab ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setFinancialTab(tab)}
+            className="capitalize"
+            data-testid={`tab-financial-${tab}`}
+          >
+            {tab === 'donations' && <DollarSign className="w-4 h-4 mr-2" />}
+            {tab === 'transactions' && <CreditCard className="w-4 h-4 mr-2" />}
+            {tab === 'analytics' && <TrendingUp className="w-4 h-4 mr-2" />}
+            {tab}
+            {tab === 'donations' && filteredDonations.length > 0 && (
+              <Badge className="ml-2 text-xs">{filteredDonations.length}</Badge>
+            )}
+            {tab === 'transactions' && filteredTransactions.length > 0 && (
+              <Badge className="ml-2 text-xs">{filteredTransactions.length}</Badge>
+            )}
+          </Button>
+        ))}
+      </div>
+
+      {/* Financial Content */}
+      {financialTab === 'donations' && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>
+                Donations ({filteredDonations.length})
+              </CardTitle>
+              <div className="flex gap-2">
+                <Select value={donationTypeFilter} onValueChange={setDonationTypeFilter}>
+                  <SelectTrigger className="w-32">
+                    <Filter className="w-4 h-4 mr-2" />
+                    <SelectValue placeholder="Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Types</SelectItem>
+                    <SelectItem value="one_time">One-time</SelectItem>
+                    <SelectItem value="recurring">Recurring</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={exportDonations}
+                  disabled={filteredDonations.length === 0}
+                  data-testid="button-export-donations"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Export CSV
+                </Button>
+              </div>
+            </div>
+            <div className="flex items-center gap-4 mt-4">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search donations (amount, message, payment ID)..."
+                  value={donationSearchQuery}
+                  onChange={(e) => setDonationSearchQuery(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-donations"
+                />
+              </div>
+              {(donationSearchQuery || donationTypeFilter !== 'all') && (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => {
+                    setDonationSearchQuery('');
+                    setDonationTypeFilter('all');
+                  }}
+                  data-testid="button-reset-donation-filters"
+                >
+                  Reset Filters
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {donationsLoading ? (
+              <div className="space-y-3">
+                {[...Array(5)].map((_, i) => (
+                  <div key={i} className="h-16 bg-muted animate-pulse rounded-lg" />
+                ))}
+              </div>
+            ) : filteredDonations.length === 0 ? (
+              <div className="text-center py-8">
+                <DollarSign className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-lg font-medium mb-2">No donations found</p>
+                <p className="text-muted-foreground">
+                  {donationSearchQuery || donationTypeFilter !== 'all' 
+                    ? "Try adjusting your search filters"
+                    : "Donations will appear here as they are made"
+                  }
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left p-2 font-medium">Donor</th>
+                      <th className="text-left p-2 font-medium">Church</th>
+                      <th className="text-left p-2 font-medium">Amount</th>
+                      <th className="text-left p-2 font-medium">Type</th>
+                      <th className="text-left p-2 font-medium">Status</th>
+                      <th className="text-left p-2 font-medium">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredDonations.map((donation) => {
+                      const church = churches.find(c => c.id === donation.churchId);
+                      const donor = members.find(u => u.id === donation.userId);
+                      const created = donation.createdAt ? new Date(donation.createdAt) : null;
+                      return (
+                        <tr key={donation.id} className="border-b hover-elevate" data-testid={`row-donation-${donation.id}`}>
+                          <td className="p-2">
+                            <div>
+                              <p className="font-medium">{donation.isAnonymous ? 'Anonymous' : (donor?.fullName || 'Unknown')}</p>
+                              {donation.donationMessage && (
+                                <p className="text-xs text-muted-foreground truncate max-w-xs">{donation.donationMessage}</p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <p className="text-sm font-medium">{church?.name || 'Unknown'}</p>
+                          </td>
+                          <td className="p-2">
+                            <div>
+                              <p className="font-medium text-green-600">${donation.amount}</p>
+                              {donation.frequency && donation.donationType === 'recurring' && (
+                                <p className="text-xs text-muted-foreground">{donation.frequency}</p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <Badge variant={donation.donationType === 'recurring' ? 'default' : 'secondary'}>
+                              {donation.donationType}
+                            </Badge>
+                          </td>
+                          <td className="p-2">
+                            <Badge variant={
+                              donation.paymentStatus === 'completed' ? 'default' : 
+                              donation.paymentStatus === 'pending' ? 'outline' : 'destructive'
+                            }>
+                              {donation.paymentStatus}
+                            </Badge>
+                          </td>
+                          <td className="p-2">
+                            <p className="text-sm">{created ? created.toLocaleDateString() : 'N/A'}</p>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {financialTab === 'transactions' && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>
+                Transactions ({filteredTransactions.length})
+              </CardTitle>
+              <div className="flex gap-2">
+                <Select value={transactionTypeFilter} onValueChange={setTransactionTypeFilter}>
+                  <SelectTrigger className="w-32">
+                    <Filter className="w-4 h-4 mr-2" />
+                    <SelectValue placeholder="Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Types</SelectItem>
+                    <SelectItem value="donation">Donation</SelectItem>
+                    <SelectItem value="ticket">Ticket</SelectItem>
+                    <SelectItem value="product">Product</SelectItem>
+                    <SelectItem value="subscription">Subscription</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={exportTransactions}
+                  disabled={filteredTransactions.length === 0}
+                  data-testid="button-export-transactions"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Export CSV
+                </Button>
+              </div>
+            </div>
+            <div className="flex items-center gap-4 mt-4">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search transactions (amount, description, payment ID)..."
+                  value={transactionSearchQuery}
+                  onChange={(e) => setTransactionSearchQuery(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-transactions"
+                />
+              </div>
+              {(transactionSearchQuery || transactionTypeFilter !== 'all') && (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => {
+                    setTransactionSearchQuery('');
+                    setTransactionTypeFilter('all');
+                  }}
+                  data-testid="button-reset-transaction-filters"
+                >
+                  Reset Filters
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {transactionsLoading ? (
+              <div className="space-y-3">
+                {[...Array(5)].map((_, i) => (
+                  <div key={i} className="h-16 bg-muted animate-pulse rounded-lg" />
+                ))}
+              </div>
+            ) : filteredTransactions.length === 0 ? (
+              <div className="text-center py-8">
+                <CreditCard className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-lg font-medium mb-2">No transactions found</p>
+                <p className="text-muted-foreground">
+                  {transactionSearchQuery || transactionTypeFilter !== 'all' 
+                    ? "Try adjusting your search filters"
+                    : "Transactions will appear here as payments are processed"
+                  }
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left p-2 font-medium">User</th>
+                      <th className="text-left p-2 font-medium">Church</th>
+                      <th className="text-left p-2 font-medium">Type</th>
+                      <th className="text-left p-2 font-medium">Amount</th>
+                      <th className="text-left p-2 font-medium">Fees</th>
+                      <th className="text-left p-2 font-medium">Status</th>
+                      <th className="text-left p-2 font-medium">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredTransactions.map((transaction) => {
+                      const church = churches.find(c => c.id === transaction.churchId);
+                      const user = members.find(u => u.id === transaction.userId);
+                      const created = transaction.createdAt ? new Date(transaction.createdAt) : null;
+                      return (
+                        <tr key={transaction.id} className="border-b hover-elevate" data-testid={`row-transaction-${transaction.id}`}>
+                          <td className="p-2">
+                            <div>
+                              <p className="font-medium">{user?.fullName || 'N/A'}</p>
+                              {transaction.description && (
+                                <p className="text-xs text-muted-foreground truncate max-w-xs">{transaction.description}</p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <p className="text-sm font-medium">{church?.name || 'Unknown'}</p>
+                          </td>
+                          <td className="p-2">
+                            <Badge variant="outline" className="capitalize">
+                              {transaction.transactionType}
+                            </Badge>
+                          </td>
+                          <td className="p-2">
+                            <p className="font-medium text-green-600">${transaction.amount}</p>
+                          </td>
+                          <td className="p-2">
+                            <div>
+                              <p className="text-sm text-red-500">-${transaction.platformFee}</p>
+                              <p className="text-xs text-muted-foreground">${transaction.churchAmount} net</p>
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <Badge variant={
+                              transaction.paymentStatus === 'completed' ? 'default' : 
+                              transaction.paymentStatus === 'pending' ? 'outline' : 'destructive'
+                            }>
+                              {transaction.paymentStatus}
+                            </Badge>
+                          </td>
+                          <td className="p-2">
+                            <p className="text-sm">{created ? created.toLocaleDateString() : 'N/A'}</p>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {financialTab === 'analytics' && (
+        <div className="space-y-6">
+          {/* Revenue Analytics Cards */}
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total Donations</CardTitle>
+                <DollarSign className="w-4 h-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  ${donations.reduce((sum, d) => sum + parseFloat(d.amount), 0).toFixed(2)}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {donations.length} donations across all churches
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Transaction Volume</CardTitle>
+                <CreditCard className="w-4 h-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  ${transactions.reduce((sum, t) => sum + parseFloat(t.amount), 0).toFixed(2)}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {transactions.length} transactions processed
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Platform Fees</CardTitle>
+                <TrendingUp className="w-4 h-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  ${transactions.reduce((sum, t) => sum + parseFloat(t.platformFee), 0).toFixed(2)}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Revenue from platform commissions
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Net to Churches</CardTitle>
+                <Building2 className="w-4 h-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  ${transactions.reduce((sum, t) => sum + parseFloat(t.churchAmount), 0).toFixed(2)}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Amount distributed to churches
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Financial Summary */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Financial Overview</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-center py-8">
+                <TrendingUp className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-lg font-medium mb-2">Revenue Analytics</p>
+                <p className="text-muted-foreground">
+                  Advanced charts and reporting will be implemented in future versions
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
@@ -1408,9 +1972,9 @@ export default function SuperAdminDashboard() {
       case 'events':
         return renderEvents();
       case 'donations':
-        return renderPlaceholder('Donations', 'View all donations, recurring status, filter by church');
+        return renderFinancial();
       case 'transactions':
-        return renderPlaceholder('Transactions', 'Full transaction history (tickets, donations, subscriptions), revenue breakdown');
+        return renderFinancial();
       case 'subscriptions':
         return renderPlaceholder('Subscription Management', 'Create/manage subscription tiers for churches (pricing, limits, features)');
       case 'payments':
