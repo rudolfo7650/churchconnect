@@ -16,8 +16,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { InsertAnnouncement } from "@shared/schema";
-import { insertAnnouncementSchema } from "@shared/schema";
+import type { InsertAnnouncement, InsertEvent } from "@shared/schema";
+import { insertAnnouncementSchema, insertEventSchema } from "@shared/schema";
 import { 
   Users, 
   Calendar, 
@@ -47,6 +47,7 @@ export default function AdminDashboard() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [announcementDialogOpen, setAnnouncementDialogOpen] = useState(false);
   const [manageAnnouncementsDialogOpen, setManageAnnouncementsDialogOpen] = useState(false);
+  const [eventDialogOpen, setEventDialogOpen] = useState(false);
 
   // Fetch real data for dashboard
   const { data: events = [], isLoading: eventsLoading } = useQuery<any[]>({
@@ -222,6 +223,64 @@ export default function AdminDashboard() {
     }
   });
 
+  // Create event form
+  const eventForm = useForm({
+    resolver: zodResolver(insertEventSchema),
+    defaultValues: {
+      title: "",
+      description: "",
+      date: new Date(),
+      startTime: new Date(),
+      endTime: null,
+      location: "",
+      category: "service" as const,
+      maxAttendees: null,
+      ticketPrice: null,
+      ticketsAvailable: null,
+      ticketsSold: 0,
+      requiresPayment: false,
+      imageUrl: null,
+      churchId: "", // Will be populated from current user
+      createdById: "", // Will be populated from current user
+      isActive: true,
+      isSiteWide: false,
+      isFeatured: false
+    }
+  });
+
+  // Create event mutation
+  const createEventMutation = useMutation({
+    mutationFn: async (data: any) => {
+      console.log('Mutation called with data:', data);
+      // Add required fields that aren't in the form
+      const eventData = {
+        ...data,
+        churchId: currentUser?.churchId,
+        createdById: currentUser?.id
+      };
+      console.log('Sending to API:', eventData);
+      return apiRequest('POST', '/api/events', eventData);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/events'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/events/featured'] });
+      setEventDialogOpen(false);
+      eventForm.reset();
+      toast({
+        title: "Success",
+        description: "Event created successfully!"
+      });
+    },
+    onError: (error: any) => {
+      console.error('Error creating event:', error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create event. Please try again.",
+        variant: "destructive"
+      });
+    }
+  });
+
   // Featured toggle mutation
   const toggleFeaturedMutation = useMutation({
     mutationFn: async ({ eventId, isFeatured }: { eventId: string; isFeatured: boolean }) => {
@@ -322,7 +381,11 @@ export default function AdminDashboard() {
             <Bell className="w-4 h-4 mr-2" />
             New Announcement
           </Button>
-          <Button variant="outline" data-testid="button-create-event">
+          <Button 
+            variant="outline" 
+            data-testid="button-create-event"
+            onClick={() => setEventDialogOpen(true)}
+          >
             <Calendar className="w-4 h-4 mr-2" />
             New Event
           </Button>
@@ -833,6 +896,198 @@ export default function AdminDashboard() {
                   variant="outline" 
                   onClick={() => setAnnouncementDialogOpen(false)}
                   data-testid="button-cancel-announcement"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Event Dialog */}
+      <Dialog open={eventDialogOpen} onOpenChange={setEventDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Event</DialogTitle>
+            <DialogDescription>Create a new event for your church community</DialogDescription>
+          </DialogHeader>
+          
+          <Form {...eventForm}>
+            <form 
+              onSubmit={eventForm.handleSubmit((data) => {
+                console.log('Form submitted with data:', data);
+                console.log('Form errors:', eventForm.formState.errors);
+                createEventMutation.mutate(data);
+              })}
+              className="space-y-4"
+            >
+              <FormField
+                control={eventForm.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Event Title</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Sunday Service" 
+                        {...field} 
+                        data-testid="input-event-title"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              
+              <FormField
+                control={eventForm.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Join us for our weekly Sunday service..."
+                        {...field}
+                        data-testid="textarea-event-description"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={eventForm.control}
+                  name="date"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Date</FormLabel>
+                      <FormControl>
+                        <Input 
+                          type="date" 
+                          value={field.value instanceof Date && !isNaN(field.value.getTime()) ? field.value.toISOString().split('T')[0] : new Date().toISOString().split('T')[0]}
+                          onChange={(e) => field.onChange(new Date(e.target.value))}
+                          data-testid="input-event-date"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={eventForm.control}
+                  name="startTime"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Start Time</FormLabel>
+                      <FormControl>
+                        <Input 
+                          type="time" 
+                          value={field.value instanceof Date && !isNaN(field.value.getTime()) ? field.value.toTimeString().split(' ')[0].slice(0, 5) : "18:00"}
+                          onChange={(e) => {
+                            const date = eventForm.getValues('date') || new Date();
+                            const [hours, minutes] = e.target.value.split(':');
+                            const newDateTime = new Date(date);
+                            newDateTime.setHours(parseInt(hours), parseInt(minutes));
+                            field.onChange(newDateTime);
+                          }}
+                          data-testid="input-event-time"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+              
+              <FormField
+                control={eventForm.control}
+                name="location"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Location</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="123 Main St, City, State" 
+                        {...field} 
+                        data-testid="input-event-location"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              
+              <FormField
+                control={eventForm.control}
+                name="category"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Category</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-event-category">
+                          <SelectValue placeholder="Select category" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="service">Service</SelectItem>
+                        <SelectItem value="social">Social</SelectItem>
+                        <SelectItem value="outreach">Outreach</SelectItem>
+                        <SelectItem value="education">Education</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              
+              <FormField
+                control={eventForm.control}
+                name="isFeatured"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
+                    <div className="space-y-0.5">
+                      <FormLabel className="text-base">Featured Event</FormLabel>
+                      <div className="text-sm text-muted-foreground">
+                        Mark this event as featured for carousel display
+                      </div>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value || false}
+                        onCheckedChange={field.onChange}
+                        data-testid="switch-event-featured"
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              
+              <div className="flex gap-2 pt-4">
+                <Button 
+                  type="submit" 
+                  disabled={createEventMutation.isPending}
+                  data-testid="button-submit"
+                  className="flex-1"
+                  onClick={() => {
+                    console.log('Button clicked');
+                    console.log('Form valid:', eventForm.formState.isValid);
+                    console.log('Form errors:', eventForm.formState.errors);
+                    console.log('Form values:', eventForm.getValues());
+                  }}
+                >
+                  {createEventMutation.isPending ? "Creating..." : "Create Event"}
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setEventDialogOpen(false)}
+                  data-testid="button-cancel-event"
                 >
                   Cancel
                 </Button>

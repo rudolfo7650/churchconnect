@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEventSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema } from "@shared/schema";
+import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema } from "@shared/schema";
 import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
 import multer from "multer";
@@ -287,14 +287,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/events', requireAuth, async (req: any, res) => {
     try {
-      const eventData = insertEventSchema.parse(req.body);
-      const event = await storage.createEvent({
+      if (process.env.NODE_ENV === 'development') {
+        console.log('Event creation - User:', { userId: req.userId, churchId: req.churchId });
+      }
+      
+      const eventData = insertEventApiSchema.parse(req.body);
+      
+      const finalData = {
         ...eventData,
         churchId: req.churchId,
         createdById: req.userId
-      });
+      };
+      
+      const event = await storage.createEvent(finalData);
       res.status(201).json(event);
     } catch (error) {
+      // Handle Zod validation errors
+      if ((error as any)?.constructor?.name === 'ZodError') {
+        const zodError = error as any;
+        return res.status(400).json({ 
+          message: 'Validation failed', 
+          issues: zodError.issues 
+        });
+      }
+      
       console.error('Create event error:', error);
       res.status(500).json({ message: 'Failed to create event' });
     }

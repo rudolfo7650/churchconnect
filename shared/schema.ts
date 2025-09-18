@@ -381,6 +381,22 @@ export const insertEventSchema = createInsertSchema(events).omit({
   updatedAt: true,
 });
 
+// API-specific schema that accepts date strings and transforms them to Date objects
+export const insertEventApiSchema = insertEventSchema.omit({
+  churchId: true,
+  createdById: true,
+}).extend({
+  date: z.string().transform((str) => new Date(str)).refine((date) => !isNaN(date.getTime()), {
+    message: "Invalid date",
+  }),
+  startTime: z.string().transform((str) => new Date(str)).refine((date) => !isNaN(date.getTime()), {
+    message: "Invalid start time",
+  }),
+  endTime: z.string().nullable().transform((str) => str ? new Date(str) : null).refine((date) => !date || !isNaN(date.getTime()), {
+    message: "Invalid end time",
+  }),
+});
+
 export const insertEventRequestSchema = createInsertSchema(eventRequests).omit({
   id: true,
   status: true,
