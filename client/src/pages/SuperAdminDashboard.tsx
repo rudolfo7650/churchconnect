@@ -3,9 +3,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { useQuery } from "@tanstack/react-query";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { SuperAdminSidebar, type ActiveTab } from "@/components/SuperAdminSidebar";
 import { 
   SidebarProvider,
@@ -32,7 +39,8 @@ import {
   Download,
   Shield
 } from "lucide-react";
-import type { User, Church } from "@shared/schema";
+import type { User, Church, InsertChurch } from "@shared/schema";
+import { insertChurchSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 
@@ -41,6 +49,93 @@ export default function SuperAdminDashboard() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [churchTab, setChurchTab] = useState<ChurchTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [addChurchDialogOpen, setAddChurchDialogOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // Add Church form
+  const form = useForm<InsertChurch>({
+    resolver: zodResolver(insertChurchSchema),
+    defaultValues: {
+      name: '',
+      address: undefined,
+      phone: undefined,
+      email: undefined,
+      website: undefined,
+      description: undefined,
+      isActive: true
+    }
+  });
+
+  // Add Church mutation
+  const addChurchMutation = useMutation({
+    mutationFn: async (churchData: InsertChurch) => {
+      return apiRequest('POST', '/api/super-admin/churches', churchData);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/churches'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
+      toast({
+        title: "Success",
+        description: "Church added successfully!"
+      });
+      setAddChurchDialogOpen(false);
+      form.reset();
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to add church",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const handleAddChurch = (data: InsertChurch) => {
+    addChurchMutation.mutate(data);
+  };
+
+  // Export churches to CSV
+  const exportChurches = () => {
+    if (filteredChurches.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "Please add some churches first or adjust your filters.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const csvData = filteredChurches.map(church => {
+      const created = church.createdAt ? new Date(church.createdAt) : null;
+      return {
+        Name: church.name,
+        Email: church.email || '',
+        Address: church.address || '',
+        Phone: church.phone || '',
+        Website: church.website || '',
+        Status: church.isActive ? 'Active' : 'Inactive',
+        'Created At': created ? created.toLocaleDateString() : ''
+      };
+    });
+
+    const csv = [
+      Object.keys(csvData[0]).join(','),
+      ...csvData.map(row => Object.values(row).map(val => `"${val}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `churches_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+
+    toast({
+      title: "Exported",
+      description: `${csvData.length} churches exported to CSV`
+    });
+  };
 
   // Fetch data for different sections with proper types
   const { data: globalAnalytics, isLoading: analyticsLoading } = useQuery<{
@@ -75,7 +170,7 @@ export default function SuperAdminDashboard() {
     select: (data) => data || []
   });
 
-  // Filter churches based on tab and search
+  // Filter churches based on tab, search, and status filter
   const filteredChurches = useMemo(() => {
     let filtered = churches;
 
@@ -97,6 +192,18 @@ export default function SuperAdminDashboard() {
         break;
     }
 
+    // Filter by status dropdown (additional to tab filtering)
+    if (statusFilter && statusFilter !== 'all') {
+      switch (statusFilter) {
+        case 'active':
+          filtered = filtered.filter(c => c.isActive);
+          break;
+        case 'inactive':
+          filtered = filtered.filter(c => !c.isActive);
+          break;
+      }
+    }
+
     // Filter by search query
     if (searchQuery) {
       filtered = filtered.filter(c => 
@@ -106,7 +213,7 @@ export default function SuperAdminDashboard() {
     }
 
     return filtered;
-  }, [churches, churchTab, searchQuery]);
+  }, [churches, churchTab, searchQuery, statusFilter]);
 
   // Get counts for badges based on real data
   const inactiveChurchCount = churches.filter(c => !c.isActive).length;
@@ -264,10 +371,134 @@ export default function SuperAdminDashboard() {
           <h2 className="text-2xl font-bold">Church Management</h2>
           <p className="text-muted-foreground">View, approve, and manage all churches on the platform</p>
         </div>
-        <Button data-testid="button-add-church">
-          <Plus className="w-4 h-4 mr-2" />
-          Add Church
-        </Button>
+        <Dialog open={addChurchDialogOpen} onOpenChange={setAddChurchDialogOpen}>
+          <DialogTrigger asChild>
+            <Button data-testid="button-add-church">
+              <Plus className="w-4 h-4 mr-2" />
+              Add Church
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Add New Church</DialogTitle>
+            </DialogHeader>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(handleAddChurch)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Church Name *</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Enter church name" {...field} data-testid="input-church-name" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Email *</FormLabel>
+                      <FormControl>
+                        <Input 
+                          type="email" 
+                          placeholder="church@example.com" 
+                          {...field} 
+                          value={field.value || ''}
+                          data-testid="input-church-email" 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="address"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Address</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Church address" {...field} value={field.value || ''} data-testid="input-church-address" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="phone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Phone</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Phone number" {...field} value={field.value || ''} data-testid="input-church-phone" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="website"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Website</FormLabel>
+                        <FormControl>
+                          <Input placeholder="https://..." {...field} value={field.value || ''} data-testid="input-church-website" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="description"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Description</FormLabel>
+                      <FormControl>
+                        <Textarea placeholder="Brief description of the church" {...field} value={field.value || ''} data-testid="input-church-description" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="flex gap-2 pt-4">
+                  <Button 
+                    type="submit"
+                    disabled={addChurchMutation.isPending}
+                    data-testid="button-confirm-add-church"
+                  >
+                    {addChurchMutation.isPending ? "Adding..." : "Add Church"}
+                  </Button>
+                  <Button 
+                    type="button"
+                    variant="outline" 
+                    onClick={() => {
+                      setAddChurchDialogOpen(false);
+                      form.reset();
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {/* Church Tabs */}
@@ -297,13 +528,26 @@ export default function SuperAdminDashboard() {
               Churches ({filteredChurches.length})
             </CardTitle>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm">
-                <Filter className="w-4 h-4 mr-2" />
-                Filter
-              </Button>
-              <Button variant="outline" size="sm">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-32">
+                  <Filter className="w-4 h-4 mr-2" />
+                  <SelectValue placeholder="Filter" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active Only</SelectItem>
+                  <SelectItem value="inactive">Inactive Only</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={exportChurches}
+                disabled={filteredChurches.length === 0}
+                data-testid="button-export-churches"
+              >
                 <Download className="w-4 h-4 mr-2" />
-                Export
+                Export CSV
               </Button>
             </div>
           </div>

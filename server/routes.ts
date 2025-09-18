@@ -1208,16 +1208,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Add new church (super admin only)
   app.post('/api/super-admin/churches', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
-      const { name, location, description } = req.body;
-
-      if (!name || !location) {
-        return res.status(400).json({ message: 'Church name and location are required' });
+      // Validate request body with Zod schema
+      const validation = insertChurchSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ 
+          message: 'Invalid church data', 
+          errors: validation.error.errors 
+        });
       }
 
       const newChurch = await storage.createChurch({
-        name,
-        location,
-        description: description || '',
+        ...validation.data,
         isActive: true
       });
 
