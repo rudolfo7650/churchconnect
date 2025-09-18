@@ -1066,6 +1066,7 @@ export default function SuperAdminDashboard() {
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle>Add New Church</DialogTitle>
+              <DialogDescription>Create a new church organization in the system</DialogDescription>
             </DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(handleAddChurch)} className="space-y-4">

@@ -228,6 +228,7 @@ export default function Events() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Request an Event</DialogTitle>
+            <DialogDescription>Submit a request for a new church event</DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleEventRequestSubmit)} className="space-y-4">

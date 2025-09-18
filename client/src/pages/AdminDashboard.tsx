@@ -387,6 +387,7 @@ export default function AdminDashboard() {
                       <DialogContent>
                         <DialogHeader>
                           <DialogTitle>Upload Event Background Image</DialogTitle>
+                          <DialogDescription>Upload a background image for this event</DialogDescription>
                         </DialogHeader>
                         <div className="space-y-4">
                           <div>
