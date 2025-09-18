@@ -67,7 +67,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
     { id: 'system-tools', icon: Wrench, label: 'System Tools', badge: null }
   ];
 
-  const renderMenuSection = (items: Array<{ id: string; icon: any; label: string; badge: string | null }>, gradient: string) => (
+  const renderMenuSection = (items: Array<{ id: string; icon: any; label: string; badge: string | null }>, gradient: string, lightGradient: string) => (
     <SidebarMenu>
       {items.map((item) => (
         <SidebarMenuItem key={item.id}>
@@ -75,7 +75,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
             asChild
             isActive={activeTab === item.id}
             data-testid={`button-nav-${item.id}`}
-            className={`${activeTab === item.id ? gradient : ''} hover:bg-gradient-to-r hover:from-opacity-10 hover:to-opacity-20`}
+            className={`${activeTab === item.id ? gradient : lightGradient} transition-all duration-200`}
           >
             <button onClick={() => onTabChange(item.id as ActiveTab)}>
               <item.icon className="w-4 h-4" />
@@ -97,7 +97,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
             Dashboard
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            {renderMenuSection(dashboardSection, 'bg-gradient-to-r from-violet-500 to-purple-600 text-white')}
+            {renderMenuSection(dashboardSection, 'bg-gradient-to-r from-violet-500 to-purple-600 !text-white', 'bg-gradient-to-r from-violet-100 to-purple-100 text-violet-700 hover:from-violet-200 hover:to-purple-200')}
           </SidebarGroupContent>
         </SidebarGroup>
 
@@ -107,7 +107,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
             Church Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            {renderMenuSection(churchManagementSection, 'bg-gradient-to-r from-blue-500 to-cyan-600 text-white')}
+            {renderMenuSection(churchManagementSection, 'bg-gradient-to-r from-blue-500 to-cyan-600 !text-white', 'bg-gradient-to-r from-blue-100 to-cyan-100 text-blue-700 hover:from-blue-200 hover:to-cyan-200')}
           </SidebarGroupContent>
         </SidebarGroup>
 
@@ -117,7 +117,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
             User Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            {renderMenuSection(userManagementSection, 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white')}
+            {renderMenuSection(userManagementSection, 'bg-gradient-to-r from-emerald-500 to-teal-600 !text-white', 'bg-gradient-to-r from-emerald-100 to-teal-100 text-emerald-700 hover:from-emerald-200 hover:to-teal-200')}
           </SidebarGroupContent>
         </SidebarGroup>
 
@@ -127,7 +127,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
             Financial Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            {renderMenuSection(financialSection, 'bg-gradient-to-r from-orange-500 to-red-600 text-white')}
+            {renderMenuSection(financialSection, 'bg-gradient-to-r from-orange-500 to-red-600 !text-white', 'bg-gradient-to-r from-orange-100 to-red-100 text-orange-700 hover:from-orange-200 hover:to-red-200')}
           </SidebarGroupContent>
         </SidebarGroup>
 
@@ -137,7 +137,7 @@ export function SuperAdminSidebar({ activeTab, onTabChange, churchCount = 0 }: S
             System Management
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            {renderMenuSection(systemSection, 'bg-gradient-to-r from-slate-500 to-gray-600 text-white')}
+            {renderMenuSection(systemSection, 'bg-gradient-to-r from-slate-500 to-gray-600 !text-white', 'bg-gradient-to-r from-slate-100 to-gray-100 text-slate-700 hover:from-slate-200 hover:to-gray-200')}
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>

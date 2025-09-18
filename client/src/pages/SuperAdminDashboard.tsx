@@ -1069,14 +1069,14 @@ export default function SuperAdminDashboard() {
   const renderChurches = () => (
     <div className="space-y-6">
       {/* Church Management Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold">Church Management</h2>
-          <p className="text-muted-foreground">View, approve, and manage all churches on the platform</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <h2 className="text-xl md:text-2xl font-bold">Church Management</h2>
+          <p className="text-sm md:text-base text-muted-foreground">View, approve, and manage all churches on the platform</p>
         </div>
         <Dialog open={addChurchDialogOpen} onOpenChange={setAddChurchDialogOpen}>
           <DialogTrigger asChild>
-            <Button data-testid="button-add-church">
+            <Button data-testid="button-add-church" className="w-full sm:w-auto">
               <Plus className="w-4 h-4 mr-2" />
               Add Church
             </Button>
@@ -1371,15 +1371,15 @@ export default function SuperAdminDashboard() {
   const renderMembers = () => (
     <div className="space-y-6">
       {/* Member Management Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold">Member Management</h2>
-          <p className="text-muted-foreground">View, search users, manage roles, and control member accounts</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <h2 className="text-xl md:text-2xl font-bold">Member Management</h2>
+          <p className="text-sm md:text-base text-muted-foreground">View, search users, manage roles, and control member accounts</p>
         </div>
       </div>
 
       {/* Member Tabs */}
-      <div className="flex space-x-1 bg-muted p-1 rounded-md w-fit">
+      <div className="flex flex-wrap space-x-1 bg-muted p-1 rounded-md w-fit max-w-full overflow-x-auto">
         {(['all', 'members', 'church-admins', 'super-admins'] as MemberTab[]).map((tab) => (
           <Button
             key={tab}
@@ -3683,27 +3683,33 @@ export default function SuperAdminDashboard() {
         
         <SidebarInset className="flex flex-col flex-1">
           {/* Top Navigation */}
-          <header className="border-b bg-background p-4">
+          <header className="border-b bg-background p-3 md:p-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
                 <SidebarTrigger data-testid="button-sidebar-toggle" />
-                <h1 className="text-xl font-semibold font-display" data-testid="text-page-title">
-                  Super Admin Dashboard
+                <h1 className="text-lg md:text-xl font-semibold font-display truncate" data-testid="text-page-title">
+                  <span className="hidden sm:inline">Super Admin Dashboard</span>
+                  <span className="sm:hidden">Admin</span>
                 </h1>
               </div>
               
-              <div className="flex items-center gap-4">
-                {/* Search */}
-                <div className="relative">
+              <div className="flex items-center gap-1 md:gap-4">
+                {/* Search - Hide on very small screens, show as icon only on medium screens */}
+                <div className="relative hidden sm:block">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
                   <Input
                     placeholder="Search..."
-                    className="pl-10 w-64"
+                    className="pl-10 w-32 md:w-64"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     data-testid="input-search"
                   />
                 </div>
+
+                {/* Search icon for mobile */}
+                <Button variant="ghost" size="sm" className="sm:hidden" data-testid="button-search-mobile">
+                  <Search className="w-4 h-4" />
+                </Button>
 
                 {/* Notifications */}
                 <Button variant="ghost" size="sm" data-testid="button-notifications">
@@ -3719,8 +3725,10 @@ export default function SuperAdminDashboard() {
           </header>
 
           {/* Page Content */}
-          <main className="flex-1 overflow-y-auto p-6">
-            {renderContent()}
+          <main className="flex-1 overflow-y-auto p-3 md:p-6">
+            <div className="w-full max-w-full">
+              {renderContent()}
+            </div>
           </main>
         </SidebarInset>
       </div>
