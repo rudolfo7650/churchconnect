@@ -776,7 +776,7 @@ export default function AdminDashboard() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Priority</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value || undefined}>
                       <FormControl>
                         <SelectTrigger data-testid="select-announcement-priority">
                           <SelectValue placeholder="Select priority" />
@@ -802,7 +802,8 @@ export default function AdminDashboard() {
                       <Input 
                         placeholder="e.g., General, Events, Ministry..." 
                         data-testid="input-announcement-category"
-                        {...field} 
+                        {...field}
+                        value={field.value || ""}
                       />
                     </FormControl>
                     <FormMessage />
@@ -814,12 +815,7 @@ export default function AdminDashboard() {
                   type="submit" 
                   disabled={createAnnouncementMutation.isPending}
                   data-testid="button-submit-announcement"
-                  onClick={() => {
-                    console.log('Button clicked!');
-                    console.log('Form valid:', announcementForm.formState.isValid);
-                    console.log('Form errors:', announcementForm.formState.errors);
-                    console.log('Form values:', announcementForm.getValues());
-                  }}
+                  onClick={() => announcementForm.handleSubmit(handleSubmitAnnouncement)()}
                 >
                   {createAnnouncementMutation.isPending ? "Creating..." : "Create Announcement"}
                 </Button>

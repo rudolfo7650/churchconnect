@@ -1,0 +1,62 @@
+This panel should extend the Super Admin Dashboard with critical operational tools for platform-wide control.
+
+## Requirements
+
+### 1. Maintenance Mode
+- Add a toggle for “Site Under Maintenance.”  
+- When enabled: all public-facing pages (Home, Events, Church Profiles, Donations, etc.) display a full-screen “We are under maintenance, please check back later” message.  
+- Allow Super Admin to whitelist specific users or IPs for testing during maintenance.  
+- Provide option to schedule maintenance mode with start and end time.  
+
+### 2. Announcements
+- Tool for Super Admin to send **platform-wide announcements**.  
+- Support targeted announcements (to all churches, specific church admins, or all members).  
+- Allow scheduling of announcements for future delivery.  
+
+### 3. Audit Logs
+- Show a searchable table of user and admin activity.  
+- Capture actions such as: logins, role changes, payment events, event creation/deletion, and setting changes.  
+- Provide filters (by user, date range, type of action).  
+
+### 4. Global Settings
+- Page to control system branding (logo, theme colors, default fonts).  
+- Set default currency, timezone, and commission rules.  
+- Manage system email templates (ticket confirmation, donation receipts, church approval emails).  
+
+### 5. Monitoring
+- Dashboard widget showing system health (API uptime, webhook errors, failed transactions).  
+- Notifications for error thresholds.  
+- Option to refresh/restart services from the dashboard.  
+
+### 6. Content Moderation
+- Page to review flagged content (events, announcements, live streams).  
+- Ability to unpublish, suspend, or permanently remove content.  
+- Suspend or delete abusive users or churches.  
+
+### 7. Backup & Restore
+- Button to trigger an on-demand platform backup (database + files).  
+- Option to restore a previous snapshot.  
+- Display backup history with timestamps.  
+
+### 8. Feature Toggles
+- Add switches to enable/disable major modules:
+  - Donations
+  - Ticketing
+  - Live Streaming
+  - Subscriptions
+- When toggled off, affected features should be hidden for all users.  
+
+### 9. Layout & Navigation
+- Place "System Tools" as a main sidebar item in the Super Admin Dashboard.  
+- Inside it, add tabs: Maintenance | Announcements | Logs | Global Settings | Monitoring | Moderation | Backup | Features.  
+- Responsive design for desktop, tablet, and mobile.  
+
+### 10. Styling
+- Clean, modern admin panel UI.  
+- Use cards for widgets (system health, backups, logs).  
+- Use tables with filters for logs and flagged content.  
+- Use toggles and switches for quick system actions.  
+
+---
+
+Build this **System Tools Panel** and integrate it into the Super Admin Dashboard layout so the Super Admin has complete operational control over the platform.
