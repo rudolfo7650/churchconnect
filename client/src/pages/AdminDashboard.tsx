@@ -5,11 +5,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { LiveStreamManager } from "@/components/LiveStreamManager";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { InsertAnnouncement } from "@shared/schema";
+import { insertAnnouncementSchema } from "@shared/schema";
 import { 
   Users, 
   Calendar, 
@@ -37,6 +44,8 @@ export default function AdminDashboard() {
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [announcementDialogOpen, setAnnouncementDialogOpen] = useState(false);
+  const [manageAnnouncementsDialogOpen, setManageAnnouncementsDialogOpen] = useState(false);
 
   // Fetch real data for dashboard
   const { data: events = [], isLoading: eventsLoading } = useQuery<any[]>({
@@ -178,6 +187,40 @@ export default function AdminDashboard() {
     },
   });
 
+  // Create announcement form
+  const announcementForm = useForm<InsertAnnouncement>({
+    resolver: zodResolver(insertAnnouncementSchema),
+    defaultValues: {
+      title: "",
+      content: "",
+      priority: "medium",
+      category: ""
+    }
+  });
+
+  // Create announcement mutation
+  const createAnnouncementMutation = useMutation({
+    mutationFn: async (data: InsertAnnouncement) => {
+      return apiRequest('POST', '/api/announcements', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/announcements'] });
+      setAnnouncementDialogOpen(false);
+      announcementForm.reset();
+      toast({
+        title: "Success",
+        description: "Announcement created successfully!",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error", 
+        description: error.message || "Failed to create announcement",
+        variant: "destructive",
+      });
+    }
+  });
+
   // Featured toggle mutation
   const toggleFeaturedMutation = useMutation({
     mutationFn: async ({ eventId, isFeatured }: { eventId: string; isFeatured: boolean }) => {
@@ -243,6 +286,21 @@ export default function AdminDashboard() {
     });
   };
 
+  // Announcement handlers
+  const handleCreateAnnouncement = () => {
+    setAnnouncementDialogOpen(true);
+  };
+
+  const handleManageAnnouncements = () => {
+    setManageAnnouncementsDialogOpen(true);
+  };
+
+  const handleSubmitAnnouncement = (data: InsertAnnouncement) => {
+    console.log('Submitting announcement:', data);
+    console.log('Form errors:', announcementForm.formState.errors);
+    createAnnouncementMutation.mutate(data);
+  };
+
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
@@ -256,7 +314,10 @@ export default function AdminDashboard() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button data-testid="button-create-announcement">
+          <Button 
+            onClick={handleCreateAnnouncement}
+            data-testid="button-create-announcement"
+          >
             <Bell className="w-4 h-4 mr-2" />
             New Announcement
           </Button>
@@ -538,11 +599,20 @@ export default function AdminDashboard() {
               <p className="text-2xl font-bold mb-2">{announcements.length}</p>
               <p className="text-xs text-muted-foreground mb-3">Published announcements</p>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" data-testid="button-manage-announcements">
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={handleManageAnnouncements}
+                  data-testid="button-manage-announcements"
+                >
                   <Edit className="w-3 h-3 mr-1" />
                   Manage
                 </Button>
-                <Button size="sm" data-testid="button-create-new-announcement">
+                <Button 
+                  size="sm" 
+                  onClick={handleCreateAnnouncement}
+                  data-testid="button-create-new-announcement"
+                >
                   <Plus className="w-3 h-3 mr-1" />
                   Create
                 </Button>
@@ -655,6 +725,189 @@ export default function AdminDashboard() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Create Announcement Dialog */}
+      <Dialog open={announcementDialogOpen} onOpenChange={setAnnouncementDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Announcement</DialogTitle>
+            <DialogDescription>Create a new announcement for your church members</DialogDescription>
+          </DialogHeader>
+          <Form {...announcementForm}>
+            <form onSubmit={announcementForm.handleSubmit(handleSubmitAnnouncement)} className="space-y-4">
+              <FormField
+                control={announcementForm.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Announcement title..." 
+                        data-testid="input-announcement-title"
+                        {...field} 
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={announcementForm.control}
+                name="content"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Content</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Write your announcement content here..." 
+                        className="min-h-[100px]"
+                        data-testid="textarea-announcement-content"
+                        {...field} 
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={announcementForm.control}
+                name="priority"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Priority</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-announcement-priority">
+                          <SelectValue placeholder="Select priority" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={announcementForm.control}
+                name="category"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Category (Optional)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="e.g., General, Events, Ministry..." 
+                        data-testid="input-announcement-category"
+                        {...field} 
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="flex gap-2">
+                <Button 
+                  type="submit" 
+                  disabled={createAnnouncementMutation.isPending}
+                  data-testid="button-submit-announcement"
+                  onClick={() => {
+                    console.log('Button clicked!');
+                    console.log('Form valid:', announcementForm.formState.isValid);
+                    console.log('Form errors:', announcementForm.formState.errors);
+                    console.log('Form values:', announcementForm.getValues());
+                  }}
+                >
+                  {createAnnouncementMutation.isPending ? "Creating..." : "Create Announcement"}
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setAnnouncementDialogOpen(false)}
+                  data-testid="button-cancel-announcement"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manage Announcements Dialog */}
+      <Dialog open={manageAnnouncementsDialogOpen} onOpenChange={setManageAnnouncementsDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Manage Announcements</DialogTitle>
+            <DialogDescription>View and manage all church announcements</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {announcementsLoading ? (
+              <div className="space-y-2">
+                <div className="h-4 bg-muted rounded animate-pulse" />
+                <div className="h-4 bg-muted rounded animate-pulse" />
+                <div className="h-4 bg-muted rounded animate-pulse" />
+              </div>
+            ) : announcements.length === 0 ? (
+              <div className="text-center py-8">
+                <Bell className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-sm text-muted-foreground">No announcements yet</p>
+                <Button 
+                  size="sm" 
+                  onClick={handleCreateAnnouncement} 
+                  className="mt-2"
+                  data-testid="button-create-first-announcement"
+                >
+                  <Plus className="w-3 h-3 mr-1" />
+                  Create First Announcement
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {announcements.map((announcement: any) => (
+                  <div key={announcement.id} className="p-4 border rounded-lg">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="flex-1">
+                        <h4 className="font-medium" data-testid={`text-announcement-${announcement.id}`}>
+                          {announcement.title}
+                        </h4>
+                        <div className="flex items-center gap-2 mt-1">
+                          <Badge 
+                            variant={announcement.priority === 'high' ? 'destructive' : announcement.priority === 'medium' ? 'default' : 'secondary'}
+                            data-testid={`badge-priority-${announcement.id}`}
+                          >
+                            {announcement.priority}
+                          </Badge>
+                          {announcement.category && (
+                            <Badge variant="outline" data-testid={`badge-category-${announcement.id}`}>
+                              {announcement.category}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {new Date(announcement.createdAt).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-3" data-testid={`text-content-${announcement.id}`}>
+                      {announcement.content}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" data-testid={`button-edit-${announcement.id}`}>
+                        <Edit className="w-3 h-3 mr-1" />
+                        Edit
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
