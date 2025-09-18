@@ -1082,8 +1082,10 @@ export class DatabaseStorage implements IStorage {
       .from(users)
       .where(and(
         eq(users.churchId, churchId),
-        sql`DATE_PART('month', ${users.dateOfBirth}) = DATE_PART('month', CURRENT_DATE) OR 
-            DATE_PART('month', ${users.dateOfBirth}) = DATE_PART('month', ${futureDate})`
+        sql`${users.dateOfBirth} IS NOT NULL AND (
+          EXTRACT(month FROM ${users.dateOfBirth}::date) = EXTRACT(month FROM CURRENT_DATE) OR 
+          EXTRACT(month FROM ${users.dateOfBirth}::date) = EXTRACT(month FROM ${futureDate}::date)
+        )`
       ));
   }
 
@@ -1098,8 +1100,8 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         eq(users.churchId, churchId),
         sql`${users.anniversaryDate} IS NOT NULL AND (
-          DATE_PART('month', ${users.anniversaryDate}) = DATE_PART('month', CURRENT_DATE) OR 
-          DATE_PART('month', ${users.anniversaryDate}) = DATE_PART('month', ${futureDate})
+          EXTRACT(month FROM ${users.anniversaryDate}::date) = EXTRACT(month FROM CURRENT_DATE) OR 
+          EXTRACT(month FROM ${users.anniversaryDate}::date) = EXTRACT(month FROM ${futureDate}::date)
         )`
       ));
   }

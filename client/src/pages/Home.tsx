@@ -2,10 +2,12 @@ import { EventCard } from "@/components/EventCard";
 import { AnnouncementCard } from "@/components/AnnouncementCard";
 import { PrayerRequestCard } from "@/components/PrayerRequestCard";
 import { LiveStreamContainer } from "@/components/LiveStreamContainer";
+import { BirthdayCard } from "@/components/BirthdayCard";
+import { AnniversaryCard } from "@/components/AnniversaryCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Users, MessageCircle, Plus, ChevronLeft, ChevronRight, Globe, MapPin, DollarSign, RefreshCw } from "lucide-react";
+import { Calendar, Users, MessageCircle, Plus, ChevronLeft, ChevronRight, Globe, MapPin, DollarSign, RefreshCw, Cake, Heart } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { useState, useEffect } from "react";
@@ -32,6 +34,9 @@ type User = {
   email: string;
   role: string;
   churchId: string;
+  dateOfBirth?: string;
+  anniversaryDate?: string;
+  spouse?: string;
 };
 
 type Church = {
@@ -91,6 +96,18 @@ export default function Home() {
   // Fetch prayer requests
   const { data: prayerRequests = [], isLoading: prayerRequestsLoading, error: prayerRequestsError } = useQuery<any[]>({
     queryKey: ['/api/prayer-requests'],
+    retry: false
+  });
+
+  // Fetch upcoming birthdays
+  const { data: birthdays = [], isLoading: birthdaysLoading, error: birthdaysError } = useQuery<User[]>({
+    queryKey: ['/api/birthdays'],
+    retry: false
+  });
+
+  // Fetch upcoming anniversaries  
+  const { data: anniversaries = [], isLoading: anniversariesLoading, error: anniversariesError } = useQuery<User[]>({
+    queryKey: ['/api/anniversaries'],
     retry: false
   });
 
@@ -223,6 +240,20 @@ export default function Home() {
             <span>View Shop</span>
           </Link>
         </Button>
+      </div>
+
+      {/* Birthday & Anniversary Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
+        <BirthdayCard 
+          birthdays={birthdays} 
+          isLoading={birthdaysLoading} 
+          error={birthdaysError}
+        />
+        <AnniversaryCard 
+          anniversaries={anniversaries} 
+          isLoading={anniversariesLoading} 
+          error={anniversariesError}
+        />
       </div>
 
       {/* Church Community Ads */}
