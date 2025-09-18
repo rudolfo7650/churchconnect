@@ -205,24 +205,73 @@ export const cartItems = pgTable("cart_items", {
   addedAt: timestamp("added_at").defaultNow(),
 }, (table) => [unique().on(table.userId, table.productId)]);
 
-// Chat rooms
+// Enums for chat functionality
+export const chatRoomTypeEnum = pgEnum("chat_room_type", [
+  "church", // Church-specific chat rooms
+  "admin_only", // Church admin and Super admin only
+  "global_admin", // Super admin across all churches
+  "general" // Open to all members
+]);
+
+export const messageStatusEnum = pgEnum("message_status", [
+  "sent",
+  "delivered", 
+  "read"
+]);
+
+// Enhanced Chat rooms with role-based access
 export const chatRooms = pgTable("chat_rooms", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   description: text("description"),
-  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  churchId: varchar("church_id").references(() => churches.id), // Nullable for global rooms
+  roomType: chatRoomTypeEnum("room_type").default("church"),
+  requiredRole: userRoleEnum("required_role").default("member"), // Minimum role required
   isActive: boolean("is_active").default(true),
+  isPrivate: boolean("is_private").default(false),
+  maxMembers: integer("max_members"),
+  createdById: varchar("created_by_id").references(() => users.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// Chat messages
+// Enhanced Chat messages with status and features
 export const chatMessages = pgTable("chat_messages", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   content: text("content").notNull(),
   userId: varchar("user_id").references(() => users.id).notNull(),
   chatRoomId: varchar("chat_room_id").references(() => chatRooms.id).notNull(),
+  replyToId: varchar("reply_to_id"), // For threaded replies - FK constraint added later
+  messageStatus: messageStatusEnum("message_status").default("sent"),
+  isEdited: boolean("is_edited").default(false),
+  editedAt: timestamp("edited_at"),
+  attachmentUrl: text("attachment_url"), // For file attachments
+  attachmentType: varchar("attachment_type"), // image, file, etc.
   createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Chat room members for private rooms and permissions
+export const chatRoomMembers = pgTable("chat_room_members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  chatRoomId: varchar("chat_room_id").references(() => chatRooms.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  joinedAt: timestamp("joined_at").defaultNow(),
+  lastSeenAt: timestamp("last_seen_at").defaultNow(),
+  isAdmin: boolean("is_admin").default(false),
+  canPost: boolean("can_post").default(true),
+  canInvite: boolean("can_invite").default(false),
+}, (table) => [unique().on(table.chatRoomId, table.userId)]);
+
+// User presence and typing indicators
+export const userPresence = pgTable("user_presence", {
+  userId: varchar("user_id").primaryKey().references(() => users.id),
+  chatRoomId: varchar("chat_room_id").references(() => chatRooms.id),
+  isOnline: boolean("is_online").default(false),
+  lastSeen: timestamp("last_seen").defaultNow(),
+  isTyping: boolean("is_typing").default(false),
+  typingStartedAt: timestamp("typing_started_at"),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // Live streams table
@@ -612,6 +661,44 @@ export type InsertAccessLog = z.infer<typeof insertAccessLogSchema>;
 
 export type UserFavorite = typeof userFavorites.$inferSelect;
 export type InsertUserFavorite = z.infer<typeof insertUserFavoriteSchema>;
+
+// Enhanced Chat Zod schemas
+export const insertChatRoomSchema = createInsertSchema(chatRooms).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertChatMessageSchema = createInsertSchema(chatMessages).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertChatRoomMemberSchema = createInsertSchema(chatRoomMembers).omit({
+  id: true,
+  joinedAt: true,
+  lastSeenAt: true,
+});
+
+export const insertUserPresenceSchema = createInsertSchema(userPresence).omit({
+  lastSeen: true,
+  typingStartedAt: true,
+  updatedAt: true,
+});
+
+// Enhanced Chat types
+export type EnhancedChatRoom = typeof chatRooms.$inferSelect;
+export type InsertChatRoom = z.infer<typeof insertChatRoomSchema>;
+
+export type EnhancedChatMessage = typeof chatMessages.$inferSelect;
+export type InsertChatMessage = z.infer<typeof insertChatMessageSchema>;
+
+export type ChatRoomMember = typeof chatRoomMembers.$inferSelect;
+export type InsertChatRoomMember = z.infer<typeof insertChatRoomMemberSchema>;
+
+export type UserPresence = typeof userPresence.$inferSelect;
+export type InsertUserPresence = z.infer<typeof insertUserPresenceSchema>;
 
 // Additional validation schemas for API endpoints
 export const updateUserProfileSchema = z.object({

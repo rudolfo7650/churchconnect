@@ -10,6 +10,8 @@ import {
   cartItems,
   chatRooms,
   chatMessages,
+  chatRoomMembers,
+  userPresence,
   eventRegistrations,
   donations,
   transactions,
@@ -38,6 +40,12 @@ import {
   type EventRegistration,
   type ChatRoom,
   type ChatMessage,
+  type EnhancedChatRoom,
+  type EnhancedChatMessage,
+  type InsertChatRoom,
+  type InsertChatMessage,
+  type ChatRoomMember,
+  type UserPresence,
   type CartItem,
   type LiveStream,
   type InsertLiveStream,
@@ -61,7 +69,7 @@ import {
   type InsertUserFavorite
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, count, sql } from "drizzle-orm";
+import { eq, desc, and, or, count, sql } from "drizzle-orm";
 import bcrypt from "bcrypt";
 
 export interface IStorage {
@@ -732,12 +740,63 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(cartItems.userId, userId), eq(cartItems.productId, productId)));
   }
 
-  // Chat operations
+  // Enhanced Chat operations with role-based access
+  async getChatRoomsByRole(userId: string, userRole: string, churchId?: string): Promise<EnhancedChatRoom[]> {
+    if (userRole === 'superAdmin') {
+      // Super Admins see all chat rooms across all churches
+      return await db
+        .select()
+        .from(chatRooms)
+        .where(eq(chatRooms.isActive, true))
+        .orderBy(chatRooms.updatedAt);
+    } else if (userRole === 'churchAdmin') {
+      // Church Admins see their church rooms + admin-only rooms
+      return await db
+        .select()
+        .from(chatRooms)
+        .where(
+          and(
+            eq(chatRooms.isActive, true),
+            or(
+              eq(chatRooms.churchId, churchId!),
+              eq(chatRooms.roomType, 'admin_only'),
+              eq(chatRooms.roomType, 'global_admin')
+            )
+          )
+        )
+        .orderBy(chatRooms.updatedAt);
+    } else {
+      // Members see only their church rooms (non-admin)
+      return await db
+        .select()
+        .from(chatRooms)
+        .where(
+          and(
+            eq(chatRooms.churchId, churchId!),
+            eq(chatRooms.isActive, true),
+            or(
+              eq(chatRooms.roomType, 'church'),
+              eq(chatRooms.roomType, 'general')
+            )
+          )
+        )
+        .orderBy(chatRooms.updatedAt);
+    }
+  }
+
   async getChatRoomsByChurch(churchId: string): Promise<ChatRoom[]> {
     return await db
       .select()
       .from(chatRooms)
       .where(and(eq(chatRooms.churchId, churchId), eq(chatRooms.isActive, true)));
+  }
+
+  async getEnhancedChatMessages(chatRoomId: string): Promise<EnhancedChatMessage[]> {
+    return await db
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.chatRoomId, chatRoomId))
+      .orderBy(chatMessages.createdAt);
   }
 
   async getChatMessages(chatRoomId: string): Promise<ChatMessage[]> {
@@ -748,12 +807,87 @@ export class DatabaseStorage implements IStorage {
       .orderBy(chatMessages.createdAt);
   }
 
+  async createEnhancedChatMessage(messageData: InsertChatMessage): Promise<EnhancedChatMessage> {
+    const [message] = await db
+      .insert(chatMessages)
+      .values(messageData)
+      .returning();
+    return message;
+  }
+
   async createChatMessage(userId: string, chatRoomId: string, content: string): Promise<ChatMessage> {
     const [message] = await db
       .insert(chatMessages)
       .values({ userId, chatRoomId, content })
       .returning();
     return message;
+  }
+
+  // Enhanced chat room management
+  async createEnhancedChatRoom(roomData: InsertChatRoom): Promise<EnhancedChatRoom> {
+    const [room] = await db.insert(chatRooms).values(roomData).returning();
+    return room;
+  }
+
+  async joinChatRoom(userId: string, chatRoomId: string): Promise<ChatRoomMember> {
+    const [member] = await db
+      .insert(chatRoomMembers)
+      .values({ userId, chatRoomId })
+      .onConflictDoNothing()
+      .returning();
+    return member;
+  }
+
+  async leaveChatRoom(userId: string, chatRoomId: string): Promise<void> {
+    await db
+      .delete(chatRoomMembers)
+      .where(and(eq(chatRoomMembers.userId, userId), eq(chatRoomMembers.chatRoomId, chatRoomId)));
+  }
+
+  // User presence and typing indicators
+  async updateUserPresence(userId: string, chatRoomId: string, isOnline: boolean, isTyping = false): Promise<UserPresence> {
+    const [presence] = await db
+      .insert(userPresence)
+      .values({
+        userId,
+        chatRoomId,
+        isOnline,
+        isTyping,
+        typingStartedAt: isTyping ? new Date() : null,
+        updatedAt: new Date()
+      })
+      .onConflictDoUpdate({
+        target: [userPresence.userId],
+        set: {
+          chatRoomId,
+          isOnline,
+          isTyping,
+          typingStartedAt: isTyping ? new Date() : null,
+          updatedAt: new Date(),
+          lastSeen: new Date()
+        }
+      })
+      .returning();
+    return presence;
+  }
+
+  async getChatRoomPresence(chatRoomId: string): Promise<UserPresence[]> {
+    return await db
+      .select()
+      .from(userPresence)
+      .where(eq(userPresence.chatRoomId, chatRoomId));
+  }
+
+  async getTypingUsers(chatRoomId: string): Promise<UserPresence[]> {
+    return await db
+      .select()
+      .from(userPresence)
+      .where(
+        and(
+          eq(userPresence.chatRoomId, chatRoomId),
+          eq(userPresence.isTyping, true)
+        )
+      );
   }
 
   // Live stream operations
