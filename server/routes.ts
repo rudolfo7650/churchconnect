@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEventSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema } from "@shared/schema";
+import { insertEventSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema } from "@shared/schema";
 import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
 import multer from "multer";
@@ -1525,6 +1525,388 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error('Test payment provider connection error:', error);
       res.status(500).json({ message: 'Failed to test payment provider connection' });
+    }
+  });
+
+  // =====================================================
+  // 🎂 BIRTHDAY & ANNIVERSARY MANAGEMENT ENDPOINTS
+  // =====================================================
+
+  // GET /api/birthdays - Get upcoming birthdays for current user's church
+  app.get('/api/birthdays', requireAuth, async (req: any, res) => {
+    try {
+      // Validate and sanitize query parameters
+      let days = 30;
+      if (req.query.days) {
+        const parsedDays = parseInt(req.query.days as string);
+        if (isNaN(parsedDays) || parsedDays < 1 || parsedDays > 365) {
+          return res.status(400).json({ message: 'Days parameter must be between 1 and 365' });
+        }
+        days = parsedDays;
+      }
+      
+      const birthdays = await storage.getUpcomingBirthdays(req.session.churchId, days);
+      res.json(birthdays);
+    } catch (error: any) {
+      console.error('Get birthdays error:', error);
+      res.status(500).json({ message: 'Failed to get birthdays' });
+    }
+  });
+
+  // GET /api/anniversaries - Get upcoming anniversaries for current user's church
+  app.get('/api/anniversaries', requireAuth, async (req: any, res) => {
+    try {
+      // Validate and sanitize query parameters
+      let days = 30;
+      if (req.query.days) {
+        const parsedDays = parseInt(req.query.days as string);
+        if (isNaN(parsedDays) || parsedDays < 1 || parsedDays > 365) {
+          return res.status(400).json({ message: 'Days parameter must be between 1 and 365' });
+        }
+        days = parsedDays;
+      }
+      
+      const anniversaries = await storage.getUpcomingAnniversaries(req.session.churchId, days);
+      res.json(anniversaries);
+    } catch (error: any) {
+      console.error('Get anniversaries error:', error);
+      res.status(500).json({ message: 'Failed to get anniversaries' });
+    }
+  });
+
+  // GET /api/milestones - Get milestones for current user's church
+  app.get('/api/milestones', requireAuth, async (req: any, res) => {
+    try {
+      const milestones = await storage.getMilestonesByChurch(req.session.churchId);
+      res.json(milestones);
+    } catch (error: any) {
+      console.error('Get milestones error:', error);
+      res.status(500).json({ message: 'Failed to get milestones' });
+    }
+  });
+
+  // POST /api/milestones - Create a new milestone (Admin only)
+  app.post('/api/milestones', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const milestoneData = insertMilestoneSchema.parse(req.body);
+      milestoneData.churchId = req.session.churchId;
+      
+      const milestone = await storage.createMilestone(milestoneData);
+      res.status(201).json(milestone);
+    } catch (error: any) {
+      console.error('Create milestone error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create milestone' });
+    }
+  });
+
+  // PUT /api/milestones/:milestoneId - Update milestone (Admin only with ownership check)
+  app.put('/api/milestones/:milestoneId', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { milestoneId } = req.params;
+      
+      // SECURITY: Verify milestone belongs to user's church before update
+      const existingMilestone = await storage.getMilestonesByChurch(req.session.churchId);
+      const milestone = existingMilestone.find(m => m.id === milestoneId);
+      
+      if (!milestone) {
+        return res.status(404).json({ message: 'Milestone not found or access denied' });
+      }
+      
+      // Validate and sanitize updates using Zod schema
+      const updates = updateMilestoneSchema.parse(req.body);
+      
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ message: 'No valid fields to update' });
+      }
+      
+      const updatedMilestone = await storage.updateMilestone(milestoneId, updates);
+      if (!updatedMilestone) {
+        return res.status(404).json({ message: 'Milestone not found' });
+      }
+      
+      res.json(updatedMilestone);
+    } catch (error: any) {
+      console.error('Update milestone error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update milestone' });
+    }
+  });
+
+  // DELETE /api/milestones/:milestoneId - Delete milestone (Admin only with ownership check)
+  app.delete('/api/milestones/:milestoneId', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { milestoneId } = req.params;
+      
+      // SECURITY: Verify milestone belongs to user's church before deletion
+      const existingMilestones = await storage.getMilestonesByChurch(req.session.churchId);
+      const milestone = existingMilestones.find(m => m.id === milestoneId);
+      
+      if (!milestone) {
+        return res.status(404).json({ message: 'Milestone not found or access denied' });
+      }
+      
+      const deleted = await storage.deleteMilestone(milestoneId);
+      
+      if (!deleted) {
+        return res.status(404).json({ message: 'Milestone not found' });
+      }
+      
+      res.json({ message: 'Milestone deleted successfully' });
+    } catch (error: any) {
+      console.error('Delete milestone error:', error);
+      res.status(500).json({ message: 'Failed to delete milestone' });
+    }
+  });
+
+  // =====================================================
+  // ⚙️ USER SETTINGS & PROFILE MANAGEMENT
+  // =====================================================
+
+  // PUT /api/users/profile - Update user birthday/anniversary profile
+  app.put('/api/users/profile', requireAuth, async (req: any, res) => {
+    try {
+      // Validate and sanitize input using Zod schema
+      const validatedData = updateUserProfileSchema.parse(req.body);
+      
+      const updatedUser = await storage.updateUserProfile(req.session.userId, validatedData);
+      if (!updatedUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+      
+      res.json({
+        id: updatedUser.id,
+        fullName: updatedUser.fullName,
+        dateOfBirth: updatedUser.dateOfBirth,
+        anniversaryDate: updatedUser.anniversaryDate,
+        spouse: updatedUser.spouse
+      });
+    } catch (error: any) {
+      console.error('Update profile error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update profile' });
+    }
+  });
+
+  // PUT /api/users/settings - Update user notification and theme settings
+  app.put('/api/users/settings', requireAuth, async (req: any, res) => {
+    try {
+      // Validate and sanitize input using Zod schema
+      const validatedSettings = updateUserSettingsSchema.parse(req.body);
+      
+      const updatedUser = await storage.updateUserSettings(req.session.userId, validatedSettings);
+      if (!updatedUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+      
+      res.json({
+        emailNotifications: updatedUser.emailNotifications,
+        pushNotifications: updatedUser.pushNotifications,
+        eventNotifications: updatedUser.eventNotifications,
+        birthdayNotifications: updatedUser.birthdayNotifications,
+        anniversaryNotifications: updatedUser.anniversaryNotifications,
+        theme: updatedUser.theme,
+        calendarSyncEnabled: updatedUser.calendarSyncEnabled
+      });
+    } catch (error: any) {
+      console.error('Update settings error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update settings' });
+    }
+  });
+
+  // =====================================================
+  // 🎫 TICKET MANAGEMENT SYSTEM
+  // =====================================================
+
+  // GET /api/tickets - Get tickets (all for super admin, church-specific for admin, user-specific for members)
+  app.get('/api/tickets', requireAuth, async (req: any, res) => {
+    try {
+      let tickets;
+      
+      if (req.session.userRole === 'superAdmin') {
+        tickets = await storage.getAllTickets();
+      } else if (req.session.userRole === 'churchAdmin') {
+        tickets = await storage.getTicketsByChurch(req.session.churchId);
+      } else {
+        tickets = await storage.getTicketsByUser(req.session.userId);
+      }
+      
+      res.json(tickets);
+    } catch (error: any) {
+      console.error('Get tickets error:', error);
+      res.status(500).json({ message: 'Failed to get tickets' });
+    }
+  });
+
+  // POST /api/tickets - Create a new ticket
+  app.post('/api/tickets', requireAuth, async (req: any, res) => {
+    try {
+      const ticketData = insertTicketSchema.parse(req.body);
+      ticketData.createdBy = req.session.userId;
+      ticketData.churchId = req.session.churchId;
+      
+      const ticket = await storage.createTicket(ticketData);
+      res.status(201).json(ticket);
+    } catch (error: any) {
+      console.error('Create ticket error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create ticket' });
+    }
+  });
+
+  // PUT /api/tickets/:ticketId - Update ticket (admin only)
+  app.put('/api/tickets/:ticketId', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { ticketId } = req.params;
+      const updates = req.body;
+      
+      if (updates.status === 'resolved') {
+        updates.resolvedAt = new Date();
+      }
+      
+      const ticket = await storage.updateTicket(ticketId, updates);
+      if (!ticket) {
+        return res.status(404).json({ message: 'Ticket not found' });
+      }
+      
+      res.json(ticket);
+    } catch (error: any) {
+      console.error('Update ticket error:', error);
+      res.status(500).json({ message: 'Failed to update ticket' });
+    }
+  });
+
+  // DELETE /api/tickets/:ticketId - Delete ticket (admin only)
+  app.delete('/api/tickets/:ticketId', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { ticketId } = req.params;
+      const deleted = await storage.deleteTicket(ticketId);
+      
+      if (!deleted) {
+        return res.status(404).json({ message: 'Ticket not found' });
+      }
+      
+      res.json({ message: 'Ticket deleted successfully' });
+    } catch (error: any) {
+      console.error('Delete ticket error:', error);
+      res.status(500).json({ message: 'Failed to delete ticket' });
+    }
+  });
+
+  // =====================================================
+  // 🔐 ACCESS MANAGEMENT & ADMIN DASHBOARD ACCESS
+  // =====================================================
+
+  // POST /api/admin-access/login-as - Super admin login as church admin
+  app.post('/api/admin-access/login-as', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { targetUserId, targetChurchId } = req.body;
+      
+      if (!targetUserId || !targetChurchId) {
+        return res.status(400).json({ message: 'Target user ID and church ID are required' });
+      }
+      
+      // Check if admin can access this church
+      const canAccess = await storage.canAccessChurch(req.session.userId, targetChurchId);
+      if (!canAccess) {
+        return res.status(403).json({ message: 'Access denied to this church' });
+      }
+      
+      // Log the access
+      await storage.logAdminAccess({
+        adminUserId: req.session.userId,
+        targetChurchId,
+        accessedUserId: targetUserId,
+        action: 'login_as',
+        details: { originalSession: req.session.userId },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent']
+      });
+      
+      // Get target user info
+      const targetUser = await storage.getUser(targetUserId);
+      if (!targetUser) {
+        return res.status(404).json({ message: 'Target user not found' });
+      }
+      
+      // Update session to impersonate target user
+      req.session.originalUserId = req.session.userId; // Store original admin ID
+      req.session.userId = targetUser.id;
+      req.session.churchId = targetUser.churchId;
+      req.session.userRole = targetUser.role;
+      req.session.isImpersonating = true;
+      
+      res.json({
+        message: 'Successfully logged in as target user',
+        targetUser: {
+          id: targetUser.id,
+          fullName: targetUser.fullName,
+          role: targetUser.role,
+          churchId: targetUser.churchId
+        }
+      });
+    } catch (error: any) {
+      console.error('Admin login-as error:', error);
+      res.status(500).json({ message: 'Failed to access target user' });
+    }
+  });
+
+  // POST /api/admin-access/exit-impersonation - Exit impersonation mode
+  app.post('/api/admin-access/exit-impersonation', requireAuth, async (req: any, res) => {
+    try {
+      if (!req.session.isImpersonating || !req.session.originalUserId) {
+        return res.status(400).json({ message: 'Not currently impersonating' });
+      }
+      
+      // Get original admin user
+      const originalUser = await storage.getUser(req.session.originalUserId);
+      if (!originalUser) {
+        return res.status(404).json({ message: 'Original admin user not found' });
+      }
+      
+      // Restore original session
+      req.session.userId = originalUser.id;
+      req.session.churchId = originalUser.churchId;
+      req.session.userRole = originalUser.role;
+      delete req.session.originalUserId;
+      delete req.session.isImpersonating;
+      
+      res.json({
+        message: 'Successfully exited impersonation mode',
+        originalUser: {
+          id: originalUser.id,
+          fullName: originalUser.fullName,
+          role: originalUser.role
+        }
+      });
+    } catch (error: any) {
+      console.error('Exit impersonation error:', error);
+      res.status(500).json({ message: 'Failed to exit impersonation mode' });
+    }
+  });
+
+  // GET /api/admin-access/logs - Get access logs
+  app.get('/api/admin-access/logs', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const adminUserId = req.session.userRole === 'superAdmin' ? undefined : req.session.userId;
+      const churchId = req.session.userRole === 'superAdmin' ? undefined : req.session.churchId;
+      
+      const logs = await storage.getAccessLogs(adminUserId, churchId);
+      res.json(logs);
+    } catch (error: any) {
+      console.error('Get access logs error:', error);
+      res.status(500).json({ message: 'Failed to get access logs' });
     }
   });
 

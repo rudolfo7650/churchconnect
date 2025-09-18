@@ -17,6 +17,9 @@ import {
   churchSubscriptions,
   liveStreams,
   liveStreamViewers,
+  milestones,
+  tickets,
+  accessLogs,
   type User,
   type UpsertUser,
   type Church,
@@ -46,7 +49,13 @@ import {
   type InsertChurchSubscription,
   paymentProviders,
   type PaymentProvider,
-  type InsertPaymentProvider
+  type InsertPaymentProvider,
+  type Milestone,
+  type InsertMilestone,
+  type Ticket,
+  type InsertTicket,
+  type AccessLog,
+  type InsertAccessLog
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, count, sql } from "drizzle-orm";
@@ -156,6 +165,37 @@ export interface IStorage {
   getGlobalAnalytics(): Promise<any>;
   getGlobalActivity(): Promise<any[]>;
   getChurchAnalytics(churchId: string): Promise<any>;
+
+  // Birthday & Anniversary Management
+  getMilestonesByChurch(churchId: string): Promise<Milestone[]>;
+  createMilestone(milestone: InsertMilestone): Promise<Milestone>;
+  updateMilestone(id: string, milestone: Partial<InsertMilestone>): Promise<Milestone | undefined>;
+  deleteMilestone(id: string): Promise<boolean>;
+  getUpcomingBirthdays(churchId: string, days: number): Promise<User[]>;
+  getUpcomingAnniversaries(churchId: string, days: number): Promise<User[]>;
+  updateUserProfile(id: string, updates: { dateOfBirth?: Date; anniversaryDate?: Date; spouse?: string }): Promise<User | undefined>;
+  updateUserSettings(id: string, settings: { 
+    emailNotifications?: boolean; 
+    pushNotifications?: boolean; 
+    eventNotifications?: boolean; 
+    birthdayNotifications?: boolean; 
+    anniversaryNotifications?: boolean; 
+    theme?: string; 
+    calendarSyncEnabled?: boolean; 
+  }): Promise<User | undefined>;
+
+  // Ticket Management
+  getAllTickets(): Promise<Ticket[]>;
+  getTicketsByChurch(churchId: string): Promise<Ticket[]>;
+  getTicketsByUser(userId: string): Promise<Ticket[]>;
+  createTicket(ticket: InsertTicket): Promise<Ticket>;
+  updateTicket(id: string, ticket: Partial<InsertTicket>): Promise<Ticket | undefined>;
+  deleteTicket(id: string): Promise<boolean>;
+
+  // Access Management & Admin Dashboard Access
+  logAdminAccess(log: InsertAccessLog): Promise<AccessLog>;
+  getAccessLogs(adminUserId?: string, churchId?: string): Promise<AccessLog[]>;
+  canAccessChurch(adminUserId: string, targetChurchId: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -998,6 +1038,199 @@ export class DatabaseStorage implements IStorage {
       
       return false;
     }
+  }
+  // Birthday & Anniversary Management Implementation
+  async getMilestonesByChurch(churchId: string): Promise<Milestone[]> {
+    return await db
+      .select()
+      .from(milestones)
+      .where(eq(milestones.churchId, churchId))
+      .orderBy(milestones.date);
+  }
+
+  async createMilestone(milestone: InsertMilestone): Promise<Milestone> {
+    const [newMilestone] = await db
+      .insert(milestones)
+      .values(milestone)
+      .returning();
+    return newMilestone;
+  }
+
+  async updateMilestone(id: string, milestone: Partial<InsertMilestone>): Promise<Milestone | undefined> {
+    const [updated] = await db
+      .update(milestones)
+      .set(milestone)
+      .where(eq(milestones.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteMilestone(id: string): Promise<boolean> {
+    const result = await db
+      .delete(milestones)
+      .where(eq(milestones.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getUpcomingBirthdays(churchId: string, days: number = 30): Promise<User[]> {
+    // Get users with birthdays in the next X days
+    const today = new Date();
+    const futureDate = new Date(today.getTime() + days * 24 * 60 * 60 * 1000);
+    
+    return await db
+      .select()
+      .from(users)
+      .where(and(
+        eq(users.churchId, churchId),
+        sql`DATE_PART('month', ${users.dateOfBirth}) = DATE_PART('month', CURRENT_DATE) OR 
+            DATE_PART('month', ${users.dateOfBirth}) = DATE_PART('month', ${futureDate})`
+      ));
+  }
+
+  async getUpcomingAnniversaries(churchId: string, days: number = 30): Promise<User[]> {
+    // Get users with anniversaries in the next X days
+    const today = new Date();
+    const futureDate = new Date(today.getTime() + days * 24 * 60 * 60 * 1000);
+    
+    return await db
+      .select()
+      .from(users)
+      .where(and(
+        eq(users.churchId, churchId),
+        sql`${users.anniversaryDate} IS NOT NULL AND (
+          DATE_PART('month', ${users.anniversaryDate}) = DATE_PART('month', CURRENT_DATE) OR 
+          DATE_PART('month', ${users.anniversaryDate}) = DATE_PART('month', ${futureDate})
+        )`
+      ));
+  }
+
+  async updateUserProfile(id: string, updates: { dateOfBirth?: Date; anniversaryDate?: Date; spouse?: string }): Promise<User | undefined> {
+    const [updated] = await db
+      .update(users)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    return updated;
+  }
+
+  async updateUserSettings(id: string, settings: { 
+    emailNotifications?: boolean; 
+    pushNotifications?: boolean; 
+    eventNotifications?: boolean; 
+    birthdayNotifications?: boolean; 
+    anniversaryNotifications?: boolean; 
+    theme?: string; 
+    calendarSyncEnabled?: boolean; 
+  }): Promise<User | undefined> {
+    const [updated] = await db
+      .update(users)
+      .set({ ...settings, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    return updated;
+  }
+
+  // Ticket Management Implementation
+  async getAllTickets(): Promise<Ticket[]> {
+    return await db
+      .select()
+      .from(tickets)
+      .orderBy(desc(tickets.createdAt));
+  }
+
+  async getTicketsByChurch(churchId: string): Promise<Ticket[]> {
+    return await db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.churchId, churchId))
+      .orderBy(desc(tickets.createdAt));
+  }
+
+  async getTicketsByUser(userId: string): Promise<Ticket[]> {
+    return await db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.createdBy, userId))
+      .orderBy(desc(tickets.createdAt));
+  }
+
+  async createTicket(ticket: InsertTicket): Promise<Ticket> {
+    const [newTicket] = await db
+      .insert(tickets)
+      .values(ticket)
+      .returning();
+    return newTicket;
+  }
+
+  async updateTicket(id: string, ticket: Partial<InsertTicket>): Promise<Ticket | undefined> {
+    const [updated] = await db
+      .update(tickets)
+      .set({ ...ticket, updatedAt: new Date() })
+      .where(eq(tickets.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteTicket(id: string): Promise<boolean> {
+    const result = await db
+      .delete(tickets)
+      .where(eq(tickets.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // Access Management & Admin Dashboard Access Implementation
+  async logAdminAccess(log: InsertAccessLog): Promise<AccessLog> {
+    const [newLog] = await db
+      .insert(accessLogs)
+      .values(log)
+      .returning();
+    return newLog;
+  }
+
+  async getAccessLogs(adminUserId?: string, churchId?: string): Promise<AccessLog[]> {
+    if (adminUserId && churchId) {
+      return await db
+        .select()
+        .from(accessLogs)
+        .where(and(
+          eq(accessLogs.adminUserId, adminUserId),
+          eq(accessLogs.targetChurchId, churchId)
+        ))
+        .orderBy(desc(accessLogs.createdAt));
+    } else if (adminUserId) {
+      return await db
+        .select()
+        .from(accessLogs)
+        .where(eq(accessLogs.adminUserId, adminUserId))
+        .orderBy(desc(accessLogs.createdAt));
+    } else if (churchId) {
+      return await db
+        .select()
+        .from(accessLogs)
+        .where(eq(accessLogs.targetChurchId, churchId))
+        .orderBy(desc(accessLogs.createdAt));
+    }
+    
+    return await db
+      .select()
+      .from(accessLogs)
+      .orderBy(desc(accessLogs.createdAt));
+  }
+
+  async canAccessChurch(adminUserId: string, targetChurchId: string): Promise<boolean> {
+    const user = await this.getUser(adminUserId);
+    
+    // Super admins can access any church
+    if (user?.role === 'superAdmin') {
+      return true;
+    }
+    
+    // Church admins can only access their own church
+    if (user?.role === 'churchAdmin' && user.churchId === targetChurchId) {
+      return true;
+    }
+    
+    return false;
   }
 }
 

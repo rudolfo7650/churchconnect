@@ -66,6 +66,18 @@ export const users = pgTable("users", {
   pin: varchar("pin", { length: 60 }), // Increased for bcrypt hash
   stripeCustomerId: varchar("stripe_customer_id"),
   stripeSubscriptionId: varchar("stripe_subscription_id"),
+  // Birthday & Anniversary Management
+  dateOfBirth: timestamp("date_of_birth"),
+  anniversaryDate: timestamp("anniversary_date"),
+  spouse: text("spouse"),
+  // Notification & Settings
+  emailNotifications: boolean("email_notifications").default(true),
+  pushNotifications: boolean("push_notifications").default(true),
+  eventNotifications: boolean("event_notifications").default(true),
+  birthdayNotifications: boolean("birthday_notifications").default(true),
+  anniversaryNotifications: boolean("anniversary_notifications").default(true),
+  theme: varchar("theme").default("light"), // light, dark, auto
+  calendarSyncEnabled: boolean("calendar_sync_enabled").default(false),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -497,3 +509,99 @@ export type CartItem = typeof cartItems.$inferSelect;
 export type ChatRoom = typeof chatRooms.$inferSelect;
 export type ChatMessage = typeof chatMessages.$inferSelect;
 export type LiveStreamViewer = typeof liveStreamViewers.$inferSelect;
+
+// Birthday & Anniversary Management Tables
+export const milestones = pgTable("milestones", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  type: varchar("type").notNull(), // birthday, anniversary, baptism, membership
+  date: timestamp("date").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  isRecurring: boolean("is_recurring").default(true),
+  notifyDays: integer("notify_days").default(7), // Days before to notify
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Ticket Management System
+export const tickets = pgTable("tickets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  category: varchar("category").notNull(), // technical, billing, access, general
+  priority: priorityEnum("priority").default("medium"),
+  status: varchar("status").default("open"), // open, in_progress, resolved, closed
+  assignedTo: varchar("assigned_to").references(() => users.id),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  churchId: varchar("church_id").references(() => churches.id),
+  resolution: text("resolution"),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Access Management & Admin Dashboard Access  
+export const accessLogs = pgTable("access_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  adminUserId: varchar("admin_user_id").references(() => users.id).notNull(),
+  targetChurchId: varchar("target_church_id").references(() => churches.id).notNull(),
+  accessedUserId: varchar("accessed_user_id").references(() => users.id),
+  action: text("action").notNull(), // login_as, view_dashboard, modify_settings
+  details: jsonb("details"),
+  ipAddress: varchar("ip_address"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Zod schemas for new tables
+export const insertMilestoneSchema = createInsertSchema(milestones).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTicketSchema = createInsertSchema(tickets).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertAccessLogSchema = createInsertSchema(accessLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+// New types for birthday & anniversary management
+export type Milestone = typeof milestones.$inferSelect;
+export type InsertMilestone = z.infer<typeof insertMilestoneSchema>;
+
+export type Ticket = typeof tickets.$inferSelect;
+export type InsertTicket = z.infer<typeof insertTicketSchema>;
+
+export type AccessLog = typeof accessLogs.$inferSelect;
+export type InsertAccessLog = z.infer<typeof insertAccessLogSchema>;
+
+// Additional validation schemas for API endpoints
+export const updateUserProfileSchema = z.object({
+  dateOfBirth: z.string().transform(str => new Date(str)).optional(),
+  anniversaryDate: z.string().transform(str => new Date(str)).optional(),
+  spouse: z.string().optional()
+});
+
+export const updateUserSettingsSchema = z.object({
+  emailNotifications: z.boolean().optional(),
+  pushNotifications: z.boolean().optional(),
+  eventNotifications: z.boolean().optional(),
+  birthdayNotifications: z.boolean().optional(),
+  anniversaryNotifications: z.boolean().optional(),
+  theme: z.enum(['light', 'dark', 'auto']).optional(),
+  calendarSyncEnabled: z.boolean().optional()
+});
+
+export const updateMilestoneSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  description: z.string().max(500).optional(),
+  date: z.string().transform(str => new Date(str)).optional(),
+  category: z.enum(['birthday', 'anniversary', 'special', 'memorial']).optional(),
+  userId: z.string().optional()
+});
