@@ -61,7 +61,7 @@ function LogoutButton() {
       size="sm"
       onClick={handleLogout}
       data-testid="button-logout"
-      className="gap-2 text-white hover:bg-white/20"
+      className="gap-2"
     >
       <LogOut size={16} />
       Logout
@@ -147,9 +147,9 @@ function AppContent() {
   // Show layout with bottom navigation for authenticated users
   return (
     <div className="min-h-screen bg-background">
-      <header className="flex items-center justify-between p-2 border-b bg-gradient-to-r from-blue-600 to-purple-600 sticky top-0 z-40">
+      <header className="flex items-center justify-between p-2 border-b bg-gray-100 sticky top-0 z-40">
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-semibold text-white">Church Connect</h1>
+          <h1 className="text-lg font-semibold text-foreground">Church Connect</h1>
         </div>
         <div className="flex items-center gap-2">
           <LogoutButton />
