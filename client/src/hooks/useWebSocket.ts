@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import type { ChatMessage } from '@shared/schema';
 
 interface WebSocketMessage {
@@ -107,46 +107,54 @@ export function useWebSocket(userId?: string, userRole?: string, churchId?: stri
     };
   }, [userId, userRole, churchId]);
 
-  const sendMessage = (type: string, data: any) => {
+  const sendMessage = useCallback((type: string, data: any) => {
     if (ws.current && ws.current.readyState === WebSocket.OPEN) {
       ws.current.send(JSON.stringify({ type, ...data }));
     }
-  };
+  }, []);
 
-  const onMessage = (callback: (message: WebSocketMessage) => void) => {
+  const onMessage = useCallback((callback: (message: WebSocketMessage) => void) => {
     messageCallbacks.current.add(callback);
     
     // Return cleanup function
     return () => {
       messageCallbacks.current.delete(callback);
     };
-  };
+  }, []);
 
-  const joinRoom = (chatRoomId: string) => {
+  const joinRoom = useCallback((chatRoomId: string) => {
     if (currentRoomId.current !== chatRoomId) {
       currentRoomId.current = chatRoomId;
-      sendMessage('join_room', { chatRoomId });
+      if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+        ws.current.send(JSON.stringify({ type: 'join_room', chatRoomId }));
+      }
     }
-  };
+  }, []);
 
-  const leaveRoom = () => {
+  const leaveRoom = useCallback(() => {
     if (currentRoomId.current) {
-      sendMessage('leave_room', { chatRoomId: currentRoomId.current });
+      if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+        ws.current.send(JSON.stringify({ type: 'leave_room', chatRoomId: currentRoomId.current }));
+      }
       currentRoomId.current = null;
     }
-  };
+  }, []);
 
-  const startTyping = () => {
+  const startTyping = useCallback(() => {
     if (currentRoomId.current) {
-      sendMessage('typing_start', { chatRoomId: currentRoomId.current });
+      if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+        ws.current.send(JSON.stringify({ type: 'typing_start', chatRoomId: currentRoomId.current }));
+      }
     }
-  };
+  }, []);
 
-  const stopTyping = () => {
+  const stopTyping = useCallback(() => {
     if (currentRoomId.current) {
-      sendMessage('typing_stop', { chatRoomId: currentRoomId.current });
+      if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+        ws.current.send(JSON.stringify({ type: 'typing_stop', chatRoomId: currentRoomId.current }));
+      }
     }
-  };
+  }, []);
 
   return {
     isConnected,

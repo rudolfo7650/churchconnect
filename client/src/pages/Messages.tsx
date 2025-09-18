@@ -119,7 +119,7 @@ export default function Messages() {
       const cleanup = webSocket.onMessage(handleWebSocketMessage);
       return cleanup;
     }
-  }, [webSocket.isConnected, webSocket.isAuthenticated, handleWebSocketMessage]);
+  }, [webSocket.isConnected, webSocket.isAuthenticated]);
 
   // Join active chat room via WebSocket
   useEffect(() => {
@@ -128,7 +128,7 @@ export default function Messages() {
       setRealTimeMessages([]); // Clear real-time messages when switching rooms
       setTypingUsers(new Set()); // Clear typing indicators
     }
-  }, [activeChat, webSocket.isConnected, webSocket.isAuthenticated, webSocket]);
+  }, [activeChat, webSocket.isConnected, webSocket.isAuthenticated]);
 
   // Set first chat room as active when data loads
   useEffect(() => {
@@ -175,7 +175,7 @@ export default function Messages() {
             Church Chats
           </CardTitle>
         </CardHeader>
-        <CardContent className="p-2 space-y-1">
+        <CardContent className="p-4 space-y-4">
           {loadingRooms ? (
             <div className="flex items-center justify-center p-4">
               <Loader2 className="w-6 h-6 animate-spin" />
@@ -185,25 +185,81 @@ export default function Messages() {
               No chat rooms available
             </div>
           ) : (
-            chatRooms.map(chat => (
-              <Button
-                key={chat.id}
-                variant={activeChat === chat.id ? "secondary" : "ghost"}
-                className="w-full justify-start h-auto p-3"
-                onClick={() => handleChatSelect(chat.id)}
-                data-testid={`button-chat-${chat.id}`}
-              >
-                <div className="flex flex-col items-start w-full">
-                  <div className="flex items-center justify-between w-full">
-                    <span className="font-medium">{chat.name}</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Users className="w-3 h-3" />
-                    Active chat room
-                  </div>
+            <div className="space-y-6">
+              {/* General Chat Rooms Section */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 px-2">
+                  <MessageCircle className="w-4 h-4 text-muted-foreground" />
+                  <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+                    General Chats
+                  </h3>
                 </div>
-              </Button>
-            ))
+                <div className="space-y-2">
+                  {chatRooms.filter(chat => chat.name.toLowerCase().includes('general') || chat.name.toLowerCase().includes('main')).map(chat => (
+                    <button
+                      key={chat.id}
+                      onClick={() => handleChatSelect(chat.id)}
+                      data-testid={`button-chat-${chat.id}`}
+                      className={`group relative w-full p-4 rounded-xl text-left transition-all duration-200 hover:shadow-lg hover:scale-[1.02] ${
+                        activeChat === chat.id 
+                          ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg scale-[1.02]' 
+                          : 'bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950/50 dark:to-purple-950/50 hover:from-blue-100 hover:to-purple-100 dark:hover:from-blue-900/50 dark:hover:to-purple-900/50'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between">
+                          <span className={`font-semibold ${activeChat === chat.id ? 'text-white' : 'text-foreground'}`}>
+                            {chat.name}
+                          </span>
+                          <div className={`w-2 h-2 rounded-full ${activeChat === chat.id ? 'bg-white/30' : 'bg-green-500'}`} />
+                        </div>
+                        <div className={`flex items-center gap-2 text-xs ${activeChat === chat.id ? 'text-white/80' : 'text-muted-foreground'}`}>
+                          <Users className="w-3 h-3" />
+                          <span>Community Discussion</span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Ministry & Groups Section */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 px-2">
+                  <Users className="w-4 h-4 text-muted-foreground" />
+                  <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+                    Ministry Groups
+                  </h3>
+                </div>
+                <div className="space-y-2">
+                  {chatRooms.filter(chat => !chat.name.toLowerCase().includes('general') && !chat.name.toLowerCase().includes('main')).map(chat => (
+                    <button
+                      key={chat.id}
+                      onClick={() => handleChatSelect(chat.id)}
+                      data-testid={`button-chat-${chat.id}`}
+                      className={`group relative w-full p-4 rounded-xl text-left transition-all duration-200 hover:shadow-lg hover:scale-[1.02] ${
+                        activeChat === chat.id 
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-lg scale-[1.02]' 
+                          : 'bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/50 dark:to-teal-950/50 hover:from-emerald-100 hover:to-teal-100 dark:hover:from-emerald-900/50 dark:hover:to-teal-900/50'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between">
+                          <span className={`font-semibold ${activeChat === chat.id ? 'text-white' : 'text-foreground'}`}>
+                            {chat.name}
+                          </span>
+                          <div className={`w-2 h-2 rounded-full ${activeChat === chat.id ? 'bg-white/30' : 'bg-green-500'}`} />
+                        </div>
+                        <div className={`flex items-center gap-2 text-xs ${activeChat === chat.id ? 'text-white/80' : 'text-muted-foreground'}`}>
+                          <Users className="w-3 h-3" />
+                          <span>Ministry Chat</span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           )}
         </CardContent>
         </Card>
