@@ -145,7 +145,7 @@ app.use('/uploads', express.static(path.resolve('server/uploads'), {
 }));
 
 (async () => {
-  const server = await registerRoutes(app);
+  const server = await registerRoutes(app, sessionStore);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

@@ -10,6 +10,9 @@ import sharp from "sharp";
 import path from "path";
 import fs from "fs/promises";
 import { v4 as uuidv4 } from "uuid";
+import session from "express-session";
+import { parse } from "cookie";
+import { unsign } from "cookie-signature";
 
 // Initialize Stripe (only if secret key is available)
 let stripe: Stripe | null = null;
@@ -35,7 +38,7 @@ const upload = multer({
   },
 });
 
-export async function registerRoutes(app: Express): Promise<Server> {
+export async function registerRoutes(app: Express, sessionStore?: any): Promise<Server> {
   // Registration route for new users
   app.post('/api/auth/register', async (req, res) => {
     try {
@@ -2123,24 +2126,123 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const httpServer = createServer(app);
 
-  // WebSocket Server for Real-time Chat Synchronization
+  // SECURITY: Get session configuration for WebSocket authentication
+  const sessionSecret = process.env.SESSION_SECRET || 'church-connect-dev-secret';
+  
+  // WebSocket Server for Real-time Chat Synchronization with Secure Authentication
   const wss = new WebSocketServer({ 
     server: httpServer,
-    path: '/ws/chat'
+    path: '/ws/chat',
+    verifyClient: (info, done) => {
+      try {
+        // SECURITY: Validate Origin header to prevent cross-site WebSocket attacks
+        const origin = info.origin;
+        const allowedOrigins = process.env.NODE_ENV === 'production' 
+          ? [process.env.FRONTEND_URL] 
+          : ['http://localhost:5000', 'http://127.0.0.1:5000'];
+        
+        if (process.env.NODE_ENV === 'production' && (!origin || !allowedOrigins.includes(origin))) {
+          console.log('WebSocket connection rejected: Invalid origin', origin);
+          return done(false, 401, 'Unauthorized origin');
+        }
+
+        // SECURITY: Parse and validate session cookie
+        const cookies = info.req.headers.cookie;
+        if (!cookies) {
+          console.log('WebSocket connection rejected: No cookies');
+          return done(false, 401, 'No session cookie');
+        }
+
+        const parsedCookies = parse(cookies);
+        const sessionCookie = parsedCookies['connect.sid'];
+        if (!sessionCookie) {
+          console.log('WebSocket connection rejected: No session cookie');
+          return done(false, 401, 'Missing session');
+        }
+
+        // SECURITY: Verify signed session cookie
+        const sessionId = sessionCookie.startsWith('s:') 
+          ? unsign(sessionCookie.slice(2), sessionSecret) 
+          : false;
+        
+        if (!sessionId) {
+          console.log('WebSocket connection rejected: Invalid session signature');
+          return done(false, 401, 'Invalid session');
+        }
+
+        // SECURITY: Load session from store to validate it exists and is valid
+        if (!sessionStore) {
+          console.log('WebSocket connection rejected: No session store available');
+          return done(false, 500, 'Session store unavailable');
+        }
+
+        sessionStore.get(sessionId, (err: any, session: any) => {
+          if (err) {
+            console.error('WebSocket session lookup error:', err);
+            return done(false, 500, 'Session lookup failed');
+          }
+
+          if (!session || !session.userId) {
+            console.log('WebSocket connection rejected: Invalid or expired session');
+            return done(false, 401, 'Session expired');
+          }
+
+          // Store session data for connection handler
+          (info.req as any).sessionId = sessionId;
+          (info.req as any).sessionData = session;
+          
+          console.log(`WebSocket connection authorized for user: ${session.userId}`);
+          return done(true);
+        });
+      } catch (error) {
+        console.error('WebSocket verifyClient error:', error);
+        return done(false, 500, 'Verification failed');
+      }
+    }
   });
 
-  // Store active WebSocket connections by user and chat room
+  // Store active WebSocket connections with heartbeat tracking
   const activeConnections = new Map<string, { 
     userId: string, 
     userRole: string, 
     churchId?: string, 
     chatRoomId?: string,
-    ws: any 
+    ws: any,
+    lastPing: number,
+    sessionValid: boolean
   }>();
+
+  // Store connections by room for efficient broadcasting
+  const roomConnections = new Map<string, Set<string>>();
+
+  // Heartbeat interval for connection cleanup
+  const heartbeatInterval = setInterval(() => {
+    const now = Date.now();
+    for (const [connId, conn] of activeConnections) {
+      if (now - conn.lastPing > 60000) { // 60 second timeout
+        console.log(`Cleaning up dead connection: ${connId}`);
+        conn.ws.terminate();
+        cleanupConnection(connId);
+      } else {
+        // Send ping
+        if (conn.ws.readyState === conn.ws.OPEN) {
+          conn.ws.ping();
+        }
+      }
+    }
+  }, 30000); // Check every 30 seconds
 
   wss.on('connection', (ws, req) => {
     console.log('New WebSocket connection established');
     let connectionId: string;
+    let connectionData: any = null;
+
+    // Handle heartbeat
+    ws.on('pong', () => {
+      if (connectionId && activeConnections.has(connectionId)) {
+        activeConnections.get(connectionId)!.lastPing = Date.now();
+      }
+    });
 
     ws.on('message', async (message) => {
       try {
@@ -2148,41 +2250,111 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         switch (data.type) {
           case 'auth':
-            // Authenticate and register connection
-            connectionId = `${data.userId}-${Date.now()}`;
-            activeConnections.set(connectionId, {
-              userId: data.userId,
-              userRole: data.userRole,
-              churchId: data.churchId,
-              chatRoomId: data.chatRoomId,
-              ws
-            });
-            
-            // Update user presence
-            if (data.chatRoomId) {
-              await storage.updateUserPresence(data.userId, data.chatRoomId, true, false);
+            // SECURITY: Use pre-loaded session data - ZERO CLIENT TRUST
+            try {
+              const sessionData = (req as any).sessionData;
+              const sessionId = (req as any).sessionId;
+              
+              if (!sessionData || !sessionId) {
+                ws.send(JSON.stringify({ type: 'auth_error', message: 'No valid session data' }));
+                ws.close();
+                return;
+              }
+
+              // SECURITY: Derive user identity ONLY from verified session - ignore ALL client data
+              const user = await storage.getUser(sessionData.userId);
+              if (!user) {
+                ws.send(JSON.stringify({ type: 'auth_error', message: 'User not found in session' }));
+                ws.close();
+                return;
+              }
+
+              // SECURITY: Validate session data matches current user record
+              if (sessionData.userRole !== user.role || sessionData.churchId !== user.churchId) {
+                ws.send(JSON.stringify({ type: 'auth_error', message: 'Session data mismatch - please re-login' }));
+                ws.close();
+                return;
+              }
+
+              connectionId = `${user.id}-${Date.now()}`;
+              connectionData = {
+                userId: user.id,
+                userRole: user.role,
+                churchId: user.churchId,
+                sessionId: sessionId,
+                ws,
+                lastPing: Date.now(),
+                sessionValid: true
+              };
+
+              activeConnections.set(connectionId, connectionData);
+              
+              ws.send(JSON.stringify({ 
+                type: 'auth_success', 
+                connectionId,
+                userId: user.id,
+                userRole: user.role,
+                message: 'WebSocket authenticated via secure session binding' 
+              }));
+              
+              console.log(`WebSocket authenticated for user: ${user.fullName} (${user.role}) via secure session binding`);
+            } catch (error) {
+              console.error('WebSocket auth error:', error);
+              ws.send(JSON.stringify({ type: 'auth_error', message: 'Authentication failed' }));
+              ws.close();
             }
-            
-            ws.send(JSON.stringify({ 
-              type: 'auth_success', 
-              connectionId,
-              message: 'WebSocket authenticated successfully' 
-            }));
             break;
 
           case 'join_room':
-            // Update connection with new chat room
+            // SECURITY: Validate room access before joining
             if (connectionId && activeConnections.has(connectionId)) {
               const conn = activeConnections.get(connectionId)!;
-              conn.chatRoomId = data.chatRoomId;
-              await storage.updateUserPresence(conn.userId, data.chatRoomId, true, false);
               
-              // Broadcast user joined to room members
-              broadcastToRoom(data.chatRoomId, {
-                type: 'user_joined',
-                userId: conn.userId,
-                chatRoomId: data.chatRoomId
-              }, connectionId);
+              try {
+                // Verify user has access to this chat room
+                const userRooms = await storage.getChatRoomsByRole(conn.userId, conn.userRole, conn.churchId);
+                const hasAccess = userRooms.some(room => room.id === data.chatRoomId);
+                
+                if (!hasAccess) {
+                  ws.send(JSON.stringify({ 
+                    type: 'join_error', 
+                    message: 'Access denied to chat room' 
+                  }));
+                  break;
+                }
+
+                // Leave previous room if any
+                if (conn.chatRoomId && conn.chatRoomId !== data.chatRoomId) {
+                  await storage.updateUserPresence(conn.userId, conn.chatRoomId, false, false);
+                  removeFromRoom(conn.chatRoomId, connectionId);
+                }
+
+                // Join new room
+                conn.chatRoomId = data.chatRoomId;
+                await storage.updateUserPresence(conn.userId, data.chatRoomId, true, false);
+                addToRoom(data.chatRoomId, connectionId);
+                
+                // Notify user of successful join
+                ws.send(JSON.stringify({
+                  type: 'join_success',
+                  chatRoomId: data.chatRoomId
+                }));
+                
+                // Broadcast user joined to room members (excluding self)
+                broadcastToRoom(data.chatRoomId, {
+                  type: 'user_joined',
+                  userId: conn.userId,
+                  chatRoomId: data.chatRoomId
+                }, connectionId);
+                
+                console.log(`User ${conn.userId} joined room ${data.chatRoomId}`);
+              } catch (error) {
+                console.error('Error joining room:', error);
+                ws.send(JSON.stringify({ 
+                  type: 'join_error', 
+                  message: 'Failed to join chat room' 
+                }));
+              }
             }
             break;
 
@@ -2290,16 +2462,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // Helper functions for connection and room management
+  function cleanupConnection(connectionId: string) {
+    const conn = activeConnections.get(connectionId);
+    if (conn && conn.chatRoomId) {
+      removeFromRoom(conn.chatRoomId, connectionId);
+    }
+    activeConnections.delete(connectionId);
+  }
+
+  function addToRoom(chatRoomId: string, connectionId: string) {
+    if (!roomConnections.has(chatRoomId)) {
+      roomConnections.set(chatRoomId, new Set());
+    }
+    roomConnections.get(chatRoomId)!.add(connectionId);
+  }
+
+  function removeFromRoom(chatRoomId: string, connectionId: string) {
+    const roomConns = roomConnections.get(chatRoomId);
+    if (roomConns) {
+      roomConns.delete(connectionId);
+      if (roomConns.size === 0) {
+        roomConnections.delete(chatRoomId);
+      }
+    }
+  }
+
   // Helper function to broadcast messages to all connections in a chat room
   function broadcastToRoom(chatRoomId: string, message: any, excludeConnectionId?: string) {
-    for (const [connId, conn] of activeConnections) {
-      if (conn.chatRoomId === chatRoomId && connId !== excludeConnectionId) {
+    const roomConns = roomConnections.get(chatRoomId);
+    if (!roomConns) return;
+
+    for (const connId of roomConns) {
+      if (connId !== excludeConnectionId && activeConnections.has(connId)) {
+        const conn = activeConnections.get(connId)!;
         try {
-          conn.ws.send(JSON.stringify(message));
+          if (conn.ws.readyState === conn.ws.OPEN) {
+            conn.ws.send(JSON.stringify(message));
+          } else {
+            // Clean up dead connection
+            cleanupConnection(connId);
+          }
         } catch (error) {
           console.error('Error broadcasting to connection:', error);
-          // Remove dead connections
-          activeConnections.delete(connId);
+          cleanupConnection(connId);
         }
       }
     }

@@ -3,45 +3,64 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Send, Users, MessageCircle, Loader2, ArrowLeft, Menu } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Send, Users, MessageCircle, Loader2, ArrowLeft, Menu, Wifi, WifiOff } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import React from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { ChatRoom, ChatMessage as ChatMessageType } from "@shared/schema";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import type { ChatRoom, ChatMessage as ChatMessageType, User } from "@shared/schema";
 
 export default function Messages() {
   const [newMessage, setNewMessage] = useState("");
   const [activeChat, setActiveChat] = useState<string>("");
   const [showChatList, setShowChatList] = useState(true); // Mobile state management
+  const [realTimeMessages, setRealTimeMessages] = useState<ChatMessageType[]>([]);
+  const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
   const { toast } = useToast();
 
-  // Fetch chat rooms
-  const { data: chatRooms = [], isLoading: loadingRooms } = useQuery<ChatRoom[]>({
-    queryKey: ['/api/chat-rooms'],
-    refetchInterval: 30000, // Refresh every 30 seconds for new rooms
+  // Get current user information for WebSocket
+  const { data: user } = useQuery<User>({
+    queryKey: ['/api/auth/user'],
+    retry: false
   });
 
-  // Fetch messages for active chat
+  // Initialize WebSocket connection
+  const webSocket = useWebSocket(user?.id, user?.role, user?.churchId);
+
+  // Fetch chat rooms (reduced polling since WebSocket handles real-time updates)
+  const { data: chatRooms = [], isLoading: loadingRooms } = useQuery<ChatRoom[]>({
+    queryKey: ['/api/chat-rooms'],
+    refetchInterval: 60000, // Reduced to 1 minute since rooms don't change frequently
+  });
+
+  // Fetch messages for active chat (initial load only, WebSocket handles real-time)
   const { data: messages = [], isLoading: loadingMessages } = useQuery<ChatMessageType[]>({
     queryKey: ['/api/chat-rooms', activeChat, 'messages'],
     enabled: !!activeChat,
-    refetchInterval: 5000, // Refresh every 5 seconds for real-time effect
+    refetchOnWindowFocus: false, // Disable auto-refresh, use WebSocket
   });
 
-  // Send message mutation
+  // Send message mutation with WebSocket broadcasting
   const sendMessageMutation = useMutation({
     mutationFn: async (content: string) => {
-      return apiRequest('POST', `/api/chat-rooms/${activeChat}/messages`, { content });
+      const result = await apiRequest('POST', `/api/chat-rooms/${activeChat}/messages`, { content });
+      
+      // Broadcast new message via WebSocket
+      if (webSocket.isConnected && webSocket.isAuthenticated) {
+        webSocket.sendMessage('new_message', {
+          chatRoomId: activeChat,
+          message: result
+        });
+      }
+      
+      return result;
     },
-    onSuccess: () => {
+    onSuccess: (newMessage) => {
       setNewMessage("");
-      // Invalidate messages to refresh the list
-      queryClient.invalidateQueries({ queryKey: ['/api/chat-rooms', activeChat, 'messages'] });
-      toast({
-        title: "Message sent",
-        description: "Your message has been sent successfully."
-      });
+      // Add message to real-time list immediately for instant feedback
+      setRealTimeMessages(prev => [...prev, newMessage]);
     },
     onError: (error: any) => {
       toast({
@@ -58,12 +77,79 @@ export default function Messages() {
     }
   };
 
+  // WebSocket message handler for real-time updates
+  const handleWebSocketMessage = useCallback((message: any) => {
+    switch (message.type) {
+      case 'message_received':
+        // Add new message to real-time list if it's for current chat room
+        if (message.chatRoomId === activeChat && message.message) {
+          setRealTimeMessages(prev => {
+            // Avoid duplicates by checking message ID
+            const exists = prev.some(m => m.id === message.message.id);
+            return exists ? prev : [...prev, message.message];
+          });
+        }
+        break;
+      
+      case 'typing_indicator':
+        if (message.chatRoomId === activeChat && message.userId !== user?.id) {
+          setTypingUsers(prev => {
+            const newSet = new Set(prev);
+            if (message.isTyping) {
+              newSet.add(message.userId);
+            } else {
+              newSet.delete(message.userId);
+            }
+            return newSet;
+          });
+        }
+        break;
+
+      case 'user_joined':
+      case 'user_left':
+      case 'user_disconnected':
+        // Could show notifications for user presence
+        break;
+    }
+  }, [activeChat, user?.id]);
+
+  // Set up WebSocket message listener
+  useEffect(() => {
+    if (webSocket.isConnected && webSocket.isAuthenticated) {
+      const cleanup = webSocket.onMessage(handleWebSocketMessage);
+      return cleanup;
+    }
+  }, [webSocket.isConnected, webSocket.isAuthenticated, handleWebSocketMessage]);
+
+  // Join active chat room via WebSocket
+  useEffect(() => {
+    if (activeChat && webSocket.isConnected && webSocket.isAuthenticated) {
+      webSocket.joinRoom(activeChat);
+      setRealTimeMessages([]); // Clear real-time messages when switching rooms
+      setTypingUsers(new Set()); // Clear typing indicators
+    }
+  }, [activeChat, webSocket.isConnected, webSocket.isAuthenticated, webSocket]);
+
   // Set first chat room as active when data loads
   useEffect(() => {
     if (chatRooms.length > 0 && !activeChat) {
       setActiveChat(chatRooms[0].id);
     }
   }, [chatRooms, activeChat]);
+
+  // Combine initial messages with real-time messages
+  const allMessages = React.useMemo(() => {
+    const combined = [...messages, ...realTimeMessages];
+    // Remove duplicates by ID and sort by timestamp
+    const unique = combined.reduce((acc, msg) => {
+      if (!acc.some(m => m.id === msg.id)) {
+        acc.push(msg);
+      }
+      return acc;
+    }, [] as ChatMessageType[]);
+    
+    return unique.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  }, [messages, realTimeMessages]);
 
   // Handle chat selection with mobile navigation
   const handleChatSelect = (chatId: string) => {
@@ -145,9 +231,21 @@ export default function Messages() {
                   <h2 className="font-semibold text-lg" data-testid="text-current-chat">
                     {currentChat?.name || "Select a chat"}
                   </h2>
-                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Users className="w-4 h-4" />
-                    {currentChat ? "Active chat room" : "No chat selected"}
+                    <span>{currentChat ? "Active chat room" : "No chat selected"}</span>
+                    {/* WebSocket Connection Status */}
+                    {webSocket.isConnected ? (
+                      <Badge variant="secondary" className="text-xs flex items-center gap-1">
+                        <Wifi className="w-3 h-3" />
+                        Live
+                      </Badge>
+                    ) : (
+                      <Badge variant="destructive" className="text-xs flex items-center gap-1">
+                        <WifiOff className="w-3 h-3" />
+                        Offline
+                      </Badge>
+                    )}
                   </div>
                 </div>
               </div>
@@ -179,7 +277,7 @@ export default function Messages() {
             <div className="flex items-center justify-center h-full">
               <Loader2 className="w-8 h-8 animate-spin" />
             </div>
-          ) : messages.length === 0 ? (
+          ) : allMessages.length === 0 ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center text-muted-foreground">
                 <MessageCircle className="w-12 h-12 mx-auto mb-4 opacity-50" />
@@ -188,16 +286,24 @@ export default function Messages() {
               </div>
             </div>
           ) : (
-            messages.map(message => (
-              <ChatMessage 
-                key={message.id} 
-                id={message.id}
-                author={message.userId} // Note: This will need user lookup for names
-                content={message.content}
-                timestamp={new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                isCurrentUser={false} // TODO: Compare with current user ID
-              />
-            ))
+            <>
+              {allMessages.map(message => (
+                <ChatMessage 
+                  key={message.id} 
+                  id={message.id}
+                  author={message.userId} // Note: This will need user lookup for names
+                  content={message.content}
+                  timestamp={new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  isCurrentUser={message.userId === user?.id}
+                />
+              ))}
+              {/* Show typing indicators */}
+              {typingUsers.size > 0 && (
+                <div className="text-sm text-muted-foreground italic">
+                  {Array.from(typingUsers).join(', ')} {typingUsers.size === 1 ? 'is' : 'are'} typing...
+                </div>
+              )}
+            </>
           )}
         </div>
 
