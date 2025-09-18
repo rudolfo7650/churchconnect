@@ -207,6 +207,7 @@ export default function Login() {
                   <div>Mary Thompson (Member) - PIN: 7777</div>
                   <div>Pastor Michael Johnson (Admin) - PIN: 1234</div>
                   <div>Sarah Williams (Admin) - PIN: 5678</div>
+                  <div className="font-semibold text-primary">System Administrator (Super Admin) - PIN: 0000</div>
                 </div>
               </div>
             </div>

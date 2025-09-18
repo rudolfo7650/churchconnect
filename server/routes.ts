@@ -127,7 +127,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Find user by full name and church
-      const user = await storage.getUserByFullNameAndChurch(fullName, churchId);
+      let user = await storage.getUserByFullNameAndChurch(fullName, churchId);
+      
+      // If not found, check if this is a Super Admin (they have churchId = null)
+      if (!user) {
+        const superAdminUser = await storage.getUserByFullName(fullName);
+        if (superAdminUser && superAdminUser.role === 'superAdmin') {
+          user = superAdminUser;
+        }
+      }
+      
       if (!user) {
         return res.status(401).json({ message: 'User not found' });
       }

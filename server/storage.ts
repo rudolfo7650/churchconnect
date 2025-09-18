@@ -44,6 +44,7 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
   getUserByFullNameAndChurch(fullName: string, churchId: string): Promise<User | undefined>;
+  getUserByFullName(fullName: string): Promise<User | undefined>;
   updateUserPin(id: string, pin: string): Promise<User>;
   verifyUserPin(user: User, pin: string): Promise<boolean>;
   isUserChurchAdmin(userId: string): Promise<boolean>;
@@ -153,6 +154,14 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(users)
       .where(and(eq(users.fullName, fullName), eq(users.churchId, churchId)));
+    return user;
+  }
+
+  async getUserByFullName(fullName: string): Promise<User | undefined> {
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.fullName, fullName));
     return user;
   }
 

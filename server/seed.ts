@@ -17,6 +17,7 @@ export async function seedDatabase() {
       console.log("Sarah Williams - PIN: 5678 (Church Admin)");
       console.log("John Smith - PIN: 9999 (Member)");
       console.log("Mary Thompson - PIN: 7777 (Member)");
+      console.log("System Administrator - PIN: 0000 (Super Admin)");
       return;
     }
 
@@ -41,7 +42,7 @@ export async function seedDatabase() {
     ]).returning();
 
     // Create sample users with demo login credentials
-    const [pastor, admin, member1, member2] = await db.insert(users).values([
+    const [pastor, admin, member1, member2, superAdmin] = await db.insert(users).values([
       {
         fullName: "Pastor Michael Johnson",
         email: "pastor@gracecommunity.org",
@@ -80,6 +81,16 @@ export async function seedDatabase() {
         role: "member" as const,
         churchId: church1.id,
         pin: await bcrypt.hash("7777", 12),
+        profileImageUrl: ""
+      },
+      {
+        fullName: "System Administrator",
+        email: "admin@churchmemberapp.com",
+        firstName: "System",
+        lastName: "Administrator",
+        role: "superAdmin" as const,
+        churchId: null, // Super admins are not tied to specific churches
+        pin: await bcrypt.hash("0000", 12),
         profileImageUrl: ""
       }
     ]).returning();
@@ -224,11 +235,12 @@ export async function seedDatabase() {
     console.log("Database seeded successfully!");
     console.log("\nDemo Login Credentials:");
     console.log("========================");
-    console.log("Church: Grace Community Church");
+    console.log("Church: Holy Trinity Cathedral");
     console.log("Pastor Michael Johnson - PIN: 1234 (Church Admin)");
     console.log("Sarah Williams - PIN: 5678 (Church Admin)");
     console.log("John Smith - PIN: 9999 (Member)");
     console.log("Mary Thompson - PIN: 7777 (Member)");
+    console.log("System Administrator - PIN: 0000 (Super Admin)");
 
   } catch (error) {
     console.error("Error seeding database:", error);
