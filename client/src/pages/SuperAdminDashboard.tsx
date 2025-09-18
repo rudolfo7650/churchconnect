@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,6 +11,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDes
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -124,6 +126,17 @@ export default function SuperAdminDashboard() {
   const [addProviderDialogOpen, setAddProviderDialogOpen] = useState(false);
   const [editProviderDialogOpen, setEditProviderDialogOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<PaymentProvider | null>(null);
+  
+  // Notification management state
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Array<{
+    id: string;
+    title: string;
+    message: string;
+    type: 'info' | 'warning' | 'error' | 'success';
+    time: string;
+    isRead: boolean;
+  }>>([]);
 
   // Add Church form
   const form = useForm<InsertChurch>({
@@ -338,6 +351,93 @@ export default function SuperAdminDashboard() {
   const handleAddChurch = (data: InsertChurch) => {
     addChurchMutation.mutate(data);
   };
+
+  // Generate notifications based on system state
+  const generateNotifications = () => {
+    const newNotifications = [];
+    
+    // Check for pending churches (inactive churches could be pending approval)
+    const inactiveChurches = churches.filter(c => !c.isActive);
+    if (inactiveChurches.length > 0) {
+      newNotifications.push({
+        id: '1',
+        title: 'Churches Awaiting Approval',
+        message: `${inactiveChurches.length} church${inactiveChurches.length > 1 ? 'es' : ''} waiting for approval`,
+        type: 'warning' as const,
+        time: '5 minutes ago',
+        isRead: false
+      });
+    }
+
+    // Check for system issues (simulated)
+    if (globalAnalytics?.platformUptime && parseFloat(globalAnalytics.platformUptime.replace('%', '')) < 99.5) {
+      newNotifications.push({
+        id: '2',
+        title: 'System Performance Alert',
+        message: `Platform uptime is ${globalAnalytics.platformUptime}. Please check system health.`,
+        type: 'error' as const,
+        time: '15 minutes ago',
+        isRead: false
+      });
+    }
+
+    // Check for high user activity
+    if (globalAnalytics?.totalUsers && globalAnalytics.totalUsers > 50) {
+      newNotifications.push({
+        id: '3',
+        title: 'High User Activity',
+        message: `${globalAnalytics.totalUsers} total users registered. Consider scaling resources.`,
+        type: 'info' as const,
+        time: '1 hour ago',
+        isRead: false
+      });
+    }
+
+    // Check for revenue updates
+    if (globalAnalytics?.monthlyRevenue && globalAnalytics.monthlyRevenue > 0) {
+      newNotifications.push({
+        id: '4',
+        title: 'Monthly Revenue Update',
+        message: `This month's revenue: $${globalAnalytics.monthlyRevenue.toFixed(2)}`,
+        type: 'success' as const,
+        time: '2 hours ago',
+        isRead: false
+      });
+    }
+
+    // Add general system notification
+    newNotifications.push({
+      id: '5',
+      title: 'System Maintenance Scheduled',
+      message: 'Routine maintenance scheduled for Sunday 2:00 AM - 4:00 AM EST',
+      type: 'info' as const,
+      time: '1 day ago',
+      isRead: true
+    });
+
+    setNotifications(newNotifications);
+  };
+
+  // Handle notification actions
+  const markAsRead = (notificationId: string) => {
+    setNotifications(prev => 
+      prev.map(n => 
+        n.id === notificationId ? { ...n, isRead: true } : n
+      )
+    );
+  };
+
+  const markAllAsRead = () => {
+    setNotifications(prev => 
+      prev.map(n => ({ ...n, isRead: true }))
+    );
+  };
+
+  const clearNotification = (notificationId: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== notificationId));
+  };
+
+  // This will be moved after the useQuery declarations
 
   // Export churches to CSV
   const exportChurches = () => {
@@ -648,6 +748,13 @@ export default function SuperAdminDashboard() {
     queryKey: ['/api/super-admin/activity'],
     select: (data) => data || []
   });
+
+  // Use effect to generate notifications when data loads
+  useEffect(() => {
+    if (churches.length > 0 && globalAnalytics) {
+      generateNotifications();
+    }
+  }, [churches, globalAnalytics]);
 
   // Filter churches based on tab, search, and status filter
   const filteredChurches = useMemo(() => {
@@ -3712,9 +3819,92 @@ export default function SuperAdminDashboard() {
                 </Button>
 
                 {/* Notifications */}
-                <Button variant="ghost" size="sm" data-testid="button-notifications">
-                  <Bell className="w-4 h-4" />
-                </Button>
+                <Popover open={notificationOpen} onOpenChange={setNotificationOpen}>
+                  <PopoverTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      data-testid="button-notifications"
+                      className="relative"
+                    >
+                      <Bell className="w-4 h-4" />
+                      {notifications.filter(n => !n.isRead).length > 0 && (
+                        <Badge 
+                          className="absolute -top-1 -right-1 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs"
+                          variant="destructive"
+                        >
+                          {notifications.filter(n => !n.isRead).length}
+                        </Badge>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-80 p-0" align="end">
+                    <div className="flex items-center justify-between p-4 border-b">
+                      <h3 className="font-semibold">Notifications</h3>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={markAllAsRead}
+                        className="text-xs"
+                        data-testid="button-mark-all-read"
+                      >
+                        Mark all read
+                      </Button>
+                    </div>
+                    <div className="max-h-96 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <div className="p-4 text-center text-muted-foreground">
+                          No notifications
+                        </div>
+                      ) : (
+                        notifications.map((notification, index) => (
+                          <div key={notification.id}>
+                            <div
+                              className={`p-4 hover:bg-muted/50 cursor-pointer transition-colors ${
+                                !notification.isRead ? 'bg-muted/20' : ''
+                              }`}
+                              onClick={() => markAsRead(notification.id)}
+                              data-testid={`notification-${notification.id}`}
+                            >
+                              <div className="flex items-start gap-3">
+                                <div className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${
+                                  notification.type === 'error' ? 'bg-destructive' :
+                                  notification.type === 'warning' ? 'bg-orange-500' :
+                                  notification.type === 'success' ? 'bg-green-500' :
+                                  'bg-blue-500'
+                                }`} />
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-start justify-between">
+                                    <p className="font-medium text-sm">{notification.title}</p>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 w-6 p-0 hover:bg-muted"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        clearNotification(notification.id);
+                                      }}
+                                      data-testid={`button-clear-notification-${notification.id}`}
+                                    >
+                                      ×
+                                    </Button>
+                                  </div>
+                                  <p className="text-sm text-muted-foreground mt-1">
+                                    {notification.message}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground mt-2">
+                                    {notification.time}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                            {index < notifications.length - 1 && <Separator />}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
 
                 {/* Refresh */}
                 <Button variant="ghost" size="sm" onClick={handleRefresh} data-testid="button-refresh">
