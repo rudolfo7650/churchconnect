@@ -207,6 +207,8 @@ export interface IStorage {
 
   // Analytics operations (Super Admin)
   getAnalyticsOverview(): Promise<AnalyticsOverview>;
+  getGlobalAnalytics(): Promise<any>;
+  getGlobalActivity(): Promise<any>;
   getChurchAnalytics(): Promise<ChurchAnalytics[]>;
   getRevenueAnalytics(startDate: string, endDate: string): Promise<RevenueAnalytics[]>;
   getUserEngagementAnalytics(startDate: string, endDate: string): Promise<UserEngagementAnalytics[]>;
@@ -1157,15 +1159,15 @@ export class DatabaseStorage implements IStorage {
     const [activeSubsResult] = await db.select({ count: count() }).from(churchSubscriptions)
       .where(eq(churchSubscriptions.status, 'active'));
     
-    // Calculate average event attendance
-    const avgAttendanceResult = await db.select({
-      avg: sql<number>`COALESCE(AVG(registrations_count), 0)`
+    // Calculate average event attendance (simplified query)
+    const [avgAttendanceResult] = await db.select({
+      avg: sql<number>`COALESCE(AVG(event_counts.registration_count), 0)`
     }).from(
-      db.select({
-        registrations_count: sql<number>`COUNT(${eventRegistrations.id})`
-      })
-      .from(eventRegistrations)
-      .groupBy(eventRegistrations.eventId)
+      sql`(
+        SELECT event_id, COUNT(*) as registration_count 
+        FROM ${eventRegistrations} 
+        GROUP BY event_id
+      ) as event_counts`
     );
     
     return {
@@ -1176,8 +1178,57 @@ export class DatabaseStorage implements IStorage {
       totalRevenue: revenueResult?.total || '0',
       activeSubscriptions: activeSubsResult.count,
       totalTransactions: transactionCount.count,
-      averageEventAttendance: Math.round(avgAttendanceResult[0]?.avg || 0)
+      averageEventAttendance: Math.round(avgAttendanceResult?.avg || 0)
     };
+  }
+
+  async getGlobalAnalytics(): Promise<any> {
+    // Return platform-wide analytics data
+    return await this.getAnalyticsOverview();
+  }
+
+  async getGlobalActivity(): Promise<any> {
+    // Get recent global activity across all churches
+    const recentEvents = await db.select({
+      id: events.id,
+      title: events.title,
+      churchId: events.churchId,
+      createdAt: events.createdAt,
+      type: sql<string>`'event'`
+    }).from(events)
+      .orderBy(desc(events.createdAt))
+      .limit(10);
+
+    const recentAnnouncements = await db.select({
+      id: announcements.id,
+      title: announcements.title,
+      churchId: announcements.churchId,
+      createdAt: announcements.createdAt,
+      type: sql<string>`'announcement'`
+    }).from(announcements)
+      .orderBy(desc(announcements.createdAt))
+      .limit(10);
+
+    const recentUsers = await db.select({
+      id: users.id,
+      fullName: users.fullName,
+      churchId: users.churchId,
+      createdAt: users.createdAt,
+      type: sql<string>`'user_registration'`
+    }).from(users)
+      .where(eq(users.isActive, true))
+      .orderBy(desc(users.createdAt))
+      .limit(10);
+
+    // Combine and sort all activities
+    const allActivities = [
+      ...recentEvents.map(e => ({ ...e, description: `New event: ${e.title}` })),
+      ...recentAnnouncements.map(a => ({ ...a, description: `New announcement: ${a.title}` })),
+      ...recentUsers.map(u => ({ ...u, description: `New user registered: ${u.fullName}` }))
+    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+     .slice(0, 20);
+
+    return allActivities;
   }
 
   async getChurchAnalytics(): Promise<ChurchAnalytics[]> {
