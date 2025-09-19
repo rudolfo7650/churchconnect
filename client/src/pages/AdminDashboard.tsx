@@ -261,6 +261,14 @@ export default function AdminDashboard() {
   };
 
   const handleSubmitEvent = (data: any) => {
+    if (!currentUser?.churchId || !currentUser?.id) {
+      toast({
+        title: "Error",
+        description: "User information not available. Please refresh and try again.",
+        variant: "destructive"
+      });
+      return;
+    }
     createEventMutation.mutate(data);
   };
 
@@ -500,7 +508,7 @@ export default function AdminDashboard() {
                     >
                       <Star className={`w-4 h-4 ${event.isFeatured ? 'text-yellow-500 fill-current' : 'text-muted-foreground'}`} />
                     </Button>
-                    <Button size="sm" variant="ghost" data-testid={`button-edit-${event.id}`}>
+                    <Button size="sm" variant="ghost" data-testid={`button-edit-event-${event.id}`}>
                       <Edit className="w-4 h-4" />
                     </Button>
                   </div>
@@ -580,7 +588,7 @@ export default function AdminDashboard() {
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" variant="ghost" data-testid={`button-edit-${announcement.id}`}>
+                    <Button size="sm" variant="ghost" data-testid={`button-edit-announcement-${announcement.id}`}>
                       <Edit className="w-4 h-4" />
                     </Button>
                   </div>
@@ -678,7 +686,7 @@ export default function AdminDashboard() {
                     >
                       {member.status}
                     </Badge>
-                    <Button size="sm" variant="ghost">
+                    <Button size="sm" variant="ghost" data-testid={`button-edit-member-${index}`}>
                       <Edit className="w-4 h-4" />
                     </Button>
                   </div>
@@ -694,12 +702,6 @@ export default function AdminDashboard() {
   // Live Streams Tab Content
   const LiveStreamsTab = () => (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold font-display">Live Stream Management</h2>
-          <p className="text-sm text-muted-foreground">Manage live streaming for church services</p>
-        </div>
-      </div>
       <LiveStreamManager />
     </div>
   );
