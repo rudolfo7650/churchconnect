@@ -3231,6 +3231,7 @@ export default function SuperAdminDashboard() {
                                   <SelectItem value="GBP">GBP - British Pound</SelectItem>
                                   <SelectItem value="CAD">CAD - Canadian Dollar</SelectItem>
                                   <SelectItem value="AUD">AUD - Australian Dollar</SelectItem>
+                                  <SelectItem value="TTD">TTD - Trinidad & Tobago Dollars</SelectItem>
                                 </SelectContent>
                               </Select>
                               <FormMessage />
@@ -3546,7 +3547,7 @@ export default function SuperAdminDashboard() {
                     <CardHeader>
                       <CardTitle className="flex items-center gap-2">
                         <FileText className="w-5 h-5" />
-                        Password Reset Email Template
+                        4-Digit Pin Reset Email Template
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
