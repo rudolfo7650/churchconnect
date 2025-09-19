@@ -4881,7 +4881,7 @@ export default function SuperAdminDashboard() {
         {/* Main Announcements Panel */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-3">
               <CardTitle className="flex items-center gap-2">
                 <Megaphone className="w-5 h-5" />
                 Announcement Management
@@ -4889,6 +4889,8 @@ export default function SuperAdminDashboard() {
               <Button 
                 onClick={() => setCreateAnnouncementDialogOpen(true)}
                 data-testid="button-create-announcement"
+                size="sm"
+                className="shrink-0"
               >
                 <Plus className="w-4 h-4 mr-2" />
                 Create Announcement
