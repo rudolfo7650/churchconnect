@@ -101,7 +101,7 @@ import type {
   Announcement,
   InsertAnnouncement
 } from "@shared/schema";
-import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema, insertSubscriptionPlanSchema, insertAnnouncementSchema } from "@shared/schema";
+import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema, insertSubscriptionPlanSchema, insertAnnouncementSchema, insertDashboardFeatureSettingsSchema, insertUserPermissionOverrideSchema, type DashboardFeatureSettings, type UserPermissionOverride, type InsertDashboardFeatureSettings, type InsertUserPermissionOverride } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
@@ -184,24 +184,78 @@ export default function SuperAdminDashboard() {
   const [previewChurchFilter, setPreviewChurchFilter] = useState<string>('all');
   const [memberDashboardSearchQuery, setMemberDashboardSearchQuery] = useState('');
   
-  // Feature control state
-  const [dashboardFeatures, setDashboardFeatures] = useState({
-    showEvents: true,
-    showAnnouncements: true,
-    showPrayerRequests: true,
-    showLiveStreams: true,
-    showBirthdays: true,
-    showAnniversaries: true,
-    showCommunityEvents: true,
-    showMapsIntegration: true,
-    showQuickActions: true,
-    allowEventRegistration: true,
-    allowPrayerSubmission: true,
-    allowAnnouncementComments: true
+  // Member Dashboard Control queries and mutations
+  const { data: dashboardFeatures, isLoading: dashboardFeaturesLoading, error: dashboardFeaturesError } = useQuery<DashboardFeatureSettings>({
+    queryKey: ['/api/super-admin/member-dashboard/settings'],
   });
   
-  // Permission overrides for specific users
-  const [userPermissionOverrides, setUserPermissionOverrides] = useState<Record<string, Partial<typeof dashboardFeatures>>>({});
+  const { data: userPermissionOverrides = [], isLoading: overridesLoading, error: overridesError } = useQuery<UserPermissionOverride[]>({
+    queryKey: ['/api/super-admin/member-dashboard/overrides'],
+  });
+
+  const updateDashboardFeaturesMutation = useMutation({
+    mutationFn: (data: Partial<InsertDashboardFeatureSettings>) => 
+      apiRequest('PUT', '/api/super-admin/member-dashboard/settings', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/member-dashboard/settings'] });
+      toast({ title: "Settings Updated", description: "Dashboard feature settings updated successfully" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Update Failed", 
+        description: error.message || "Failed to update dashboard settings", 
+        variant: "destructive" 
+      });
+    }
+  });
+
+  const createPermissionOverrideMutation = useMutation({
+    mutationFn: (data: InsertUserPermissionOverride) => 
+      apiRequest('POST', '/api/super-admin/member-dashboard/overrides', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/member-dashboard/overrides'] });
+      toast({ title: "Override Created", description: "User permission override created successfully" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Creation Failed", 
+        description: error.message || "Failed to create permission override", 
+        variant: "destructive" 
+      });
+    }
+  });
+
+  const updatePermissionOverrideMutation = useMutation({
+    mutationFn: ({ userId, data }: { userId: string; data: Partial<InsertUserPermissionOverride> }) => 
+      apiRequest('PUT', `/api/super-admin/member-dashboard/overrides/${userId}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/member-dashboard/overrides'] });
+      toast({ title: "Override Updated", description: "User permission override updated successfully" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Update Failed", 
+        description: error.message || "Failed to update permission override", 
+        variant: "destructive" 
+      });
+    }
+  });
+
+  const deletePermissionOverrideMutation = useMutation({
+    mutationFn: (userId: string) => 
+      apiRequest('DELETE', `/api/super-admin/member-dashboard/overrides/${userId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/member-dashboard/overrides'] });
+      toast({ title: "Override Deleted", description: "User permission override deleted successfully" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Deletion Failed", 
+        description: error.message || "Failed to delete permission override", 
+        variant: "destructive" 
+      });
+    }
+  });
   const [addOverrideDialogOpen, setAddOverrideDialogOpen] = useState(false);
   const [selectedUserForOverride, setSelectedUserForOverride] = useState<User | null>(null);
 
@@ -2153,13 +2207,19 @@ export default function SuperAdminDashboard() {
                   </div>
                   
                   {/* Dashboard Preview Simulation */}
-                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {dashboardFeatures.showEvents && (
-                      <div className="p-3 bg-background rounded border">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Calendar className="w-4 h-4" />
-                          <span className="text-sm font-medium">Church Events</span>
-                          <Badge variant="outline" className="text-xs">Enabled</Badge>
+                  {dashboardFeaturesLoading ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                      <span className="ml-2">Loading dashboard preview...</span>
+                    </div>
+                  ) : dashboardFeatures ? (
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                      {dashboardFeatures.showEvents && (
+                        <div className="p-3 bg-background rounded border">
+                          <div className="flex items-center gap-2 mb-2">
+                            <Calendar className="w-4 h-4" />
+                            <span className="text-sm font-medium">Church Events</span>
+                            <Badge variant="outline" className="text-xs">Enabled</Badge>
                         </div>
                         <p className="text-xs text-muted-foreground">Upcoming events and activities</p>
                       </div>
@@ -2220,6 +2280,14 @@ export default function SuperAdminDashboard() {
                       </div>
                     )}
                   </div>
+                  ) : (
+                    <div className="text-center py-8">
+                      <AlertTriangle className="w-8 h-8 mx-auto text-destructive mb-2" />
+                      <p className="text-sm text-muted-foreground">
+                        Failed to load dashboard settings
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -2395,10 +2463,10 @@ export default function SuperAdminDashboard() {
                 </Button>
               </div>
 
-              {Object.keys(userPermissionOverrides).length > 0 ? (
+              {userPermissionOverrides.length > 0 ? (
                 <div className="space-y-3">
-                  {Object.entries(userPermissionOverrides).map(([userId, overrides]) => {
-                    const user = filteredMembers.find(m => m.id === userId);
+                  {userPermissionOverrides.map((override) => {
+                    const user = filteredMembers.find(m => m.id === override.userId);
                     return (
                       <div key={userId} className="p-4 border rounded-lg">
                         <div className="flex items-center justify-between mb-3">
@@ -2602,7 +2670,7 @@ export default function SuperAdminDashboard() {
                 </SelectTrigger>
                 <SelectContent>
                   {filteredMembers
-                    .filter(user => !userPermissionOverrides[user.id]) // Don't show users who already have overrides
+                    .filter(user => !userPermissionOverrides.find(override => override.userId === user.id)) // Don't show users who already have overrides
                     .map(user => (
                     <SelectItem key={user.id} value={user.id}>
                       {user.fullName} ({user.role}) • {churches?.find(c => c.id === user.churchId)?.name}
