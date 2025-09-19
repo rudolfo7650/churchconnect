@@ -1891,10 +1891,13 @@ export default function SuperAdminDashboard() {
                             <Button 
                               size="sm" 
                               variant="ghost" 
-                              onClick={() => toast({
-                                title: "Church Details",
-                                description: `Viewing details for ${church.name}`
-                              })}
+                              onClick={() => {
+                                console.log("View button clicked for:", church.name);
+                                toast({
+                                  title: "Church Details",
+                                  description: `Viewing details for ${church.name}`
+                                });
+                              }}
                               data-testid={`button-view-church-${church.id}`}
                             >
                               <Eye className="w-4 h-4" />
@@ -1902,10 +1905,13 @@ export default function SuperAdminDashboard() {
                             <Button 
                               size="sm" 
                               variant="ghost"
-                              onClick={() => toast({
-                                title: "Church Management", 
-                                description: `Opening management panel for ${church.name}`
-                              })}
+                              onClick={() => {
+                                console.log("Manage button clicked for:", church.name);
+                                toast({
+                                  title: "Church Management", 
+                                  description: `Opening management panel for ${church.name}`
+                                });
+                              }}
                               data-testid={`button-manage-church-${church.id}`}
                             >
                               <Edit className="w-4 h-4" />
@@ -1913,10 +1919,13 @@ export default function SuperAdminDashboard() {
                             <Button 
                               size="sm" 
                               variant="ghost"
-                              onClick={() => toast({
-                                title: "More Actions",
-                                description: `Additional options for ${church.name}`
-                              })}
+                              onClick={() => {
+                                console.log("More button clicked for:", church.name);
+                                toast({
+                                  title: "More Actions",
+                                  description: `Additional options for ${church.name}`
+                                });
+                              }}
                               data-testid={`button-more-church-${church.id}`}
                             >
                               <MoreHorizontal className="w-4 h-4" />
