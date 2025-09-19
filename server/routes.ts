@@ -621,7 +621,8 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
 
   app.post('/api/super-admin/announcements', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
-      const announcementData = insertAnnouncementSchema.parse(req.body);
+      // Parse request body without authorId (it comes from session)
+      const announcementData = insertAnnouncementSchema.omit({ authorId: true }).parse(req.body);
       const announcement = await storage.createAnnouncement({
         ...announcementData,
         authorId: req.userId,
@@ -637,7 +638,8 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
   app.put('/api/super-admin/announcements/:id', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
       const { id } = req.params;
-      const updates = insertAnnouncementSchema.partial().parse(req.body);
+      // Parse request body without authorId (it comes from session)
+      const updates = insertAnnouncementSchema.omit({ authorId: true }).partial().parse(req.body);
       const announcement = await storage.updateAnnouncement(id, updates);
       res.json(announcement);
     } catch (error) {

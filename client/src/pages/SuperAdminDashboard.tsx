@@ -179,18 +179,16 @@ export default function SuperAdminDashboard() {
   // Announcement queries and mutations - temporarily disabled to isolate crash
   const { data: announcements = [], isLoading: announcementsLoading } = useQuery<(Announcement & { churchName: string; authorName: string })[]>({
     queryKey: ['/api/super-admin/announcements'],
-    enabled: false, // Temporarily disabled
   });
 
   const { data: announcementStats } = useQuery<{ total: number; active: number; byPriority: Record<string, number> }>({
     queryKey: ['/api/super-admin/announcements/stats'],
-    enabled: false, // Temporarily disabled
   });
 
 
   // Announcement forms
-  const createAnnouncementForm = useForm<InsertAnnouncement>({
-    resolver: zodResolver(insertAnnouncementSchema),
+  const createAnnouncementForm = useForm<Omit<InsertAnnouncement, 'authorId'>>({
+    resolver: zodResolver(insertAnnouncementSchema.omit({ authorId: true })),
     defaultValues: {
       title: '',
       content: '',
@@ -200,8 +198,8 @@ export default function SuperAdminDashboard() {
     }
   });
 
-  const editAnnouncementForm = useForm<InsertAnnouncement>({
-    resolver: zodResolver(insertAnnouncementSchema),
+  const editAnnouncementForm = useForm<Omit<InsertAnnouncement, 'authorId'>>({
+    resolver: zodResolver(insertAnnouncementSchema.omit({ authorId: true })),
     defaultValues: {
       title: '',
       content: '',
@@ -213,7 +211,7 @@ export default function SuperAdminDashboard() {
 
   // Announcement mutations
   const createAnnouncementMutation = useMutation({
-    mutationFn: async (data: InsertAnnouncement) => {
+    mutationFn: async (data: Omit<InsertAnnouncement, 'authorId'>) => {
       return apiRequest('POST', '/api/super-admin/announcements', data);
     },
     onSuccess: () => {
@@ -236,7 +234,7 @@ export default function SuperAdminDashboard() {
   });
 
   const updateAnnouncementMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: Partial<InsertAnnouncement> }) => {
+    mutationFn: async ({ id, data }: { id: string; data: Partial<Omit<InsertAnnouncement, 'authorId'>> }) => {
       return apiRequest('PUT', `/api/super-admin/announcements/${id}`, data);
     },
     onSuccess: () => {
@@ -5111,7 +5109,7 @@ export default function SuperAdminDashboard() {
       case 'platform-settings':
         return renderPlatformSettings();
       case 'announcements':
-        return renderPlaceholder('Announcements', 'Send global platform announcements to all users or specific churches');
+        return renderAnnouncementManagement();
       case 'reports':
         return renderReportsAndAnalytics();
       case 'security':
