@@ -4073,6 +4073,13 @@ export default function SuperAdminDashboard() {
   });
   const [isRealTimeEnabled, setIsRealTimeEnabled] = useState(false);
 
+  // Get current user for WebSocket connection
+  const { data: user } = useQuery<User>({
+    queryKey: ['/api/auth/user'],
+    retry: false,
+    refetchOnWindowFocus: false
+  });
+
   // Real-time Analytics WebSocket
   const { isConnected, isAuthenticated, onMessage } = useWebSocket(
     user?.id,
