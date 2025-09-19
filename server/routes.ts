@@ -661,29 +661,40 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         impersonationStartTime: new Date().toISOString()
       };
 
-      // Set impersonation session
-      req.session.userId = userToImpersonate.id;
-      req.session.churchId = userToImpersonate.churchId;
-      req.session.userRole = userToImpersonate.role;
-      req.session.originalSession = originalSession;
-
-      // Save session
-      req.session.save((err: any) => {
+      // Regenerate session ID to prevent session fixation
+      req.session.regenerate((err: any) => {
         if (err) {
-          console.error('Session save error:', err);
-          return res.status(500).json({ message: 'Failed to save impersonation session' });
+          console.error('Session regeneration error:', err);
+          return res.status(500).json({ message: 'Failed to start impersonation - session error' });
         }
 
-        res.json({
-          message: 'Impersonation started successfully',
-          impersonatedUser: {
-            id: userToImpersonate.id,
-            fullName: userToImpersonate.fullName,
-            email: userToImpersonate.email,
-            role: userToImpersonate.role,
-            churchId: userToImpersonate.churchId
-          },
-          originalSession
+        // Set impersonation session after regeneration
+        req.session.userId = userToImpersonate.id;
+        req.session.churchId = userToImpersonate.churchId;
+        req.session.userRole = userToImpersonate.role;
+        req.session.originalSession = originalSession;
+
+        // Save session with new identity
+        req.session.save((saveErr: any) => {
+          if (saveErr) {
+            console.error('Session save error:', saveErr);
+            return res.status(500).json({ message: 'Failed to save impersonation session' });
+          }
+
+          // Log impersonation start for audit trail
+          console.log(`AUDIT: Impersonation started by super admin ${originalSession.originalUserId} targeting church admin ${userToImpersonate.id} at ${new Date().toISOString()}`);
+
+          res.json({
+            message: 'Impersonation started successfully',
+            impersonatedUser: {
+              id: userToImpersonate.id,
+              fullName: userToImpersonate.fullName,
+              email: userToImpersonate.email,
+              role: userToImpersonate.role,
+              churchId: userToImpersonate.churchId
+            },
+            originalSession
+          });
         });
       });
     } catch (error) {
@@ -700,21 +711,33 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
       }
 
       const { originalUserId, originalChurchId, originalUserRole } = req.session.originalSession;
+      const impersonatedUserId = req.session.userId; // Store for audit logging
 
-      // Restore original session
-      req.session.userId = originalUserId;
-      req.session.churchId = originalChurchId;
-      req.session.userRole = originalUserRole;
-      delete req.session.originalSession;
-
-      // Save restored session
-      req.session.save((err: any) => {
+      // Regenerate session ID to prevent session fixation 
+      req.session.regenerate((err: any) => {
         if (err) {
-          console.error('Session restore error:', err);
-          return res.status(500).json({ message: 'Failed to restore original session' });
+          console.error('Session regeneration error:', err);
+          return res.status(500).json({ message: 'Failed to stop impersonation - session error' });
         }
 
-        res.json({ message: 'Impersonation stopped successfully' });
+        // Restore original session after regeneration
+        req.session.userId = originalUserId;
+        req.session.churchId = originalChurchId;
+        req.session.userRole = originalUserRole;
+        // originalSession is already cleared by regeneration
+
+        // Save restored session
+        req.session.save((saveErr: any) => {
+          if (saveErr) {
+            console.error('Session save error:', saveErr);
+            return res.status(500).json({ message: 'Failed to restore original session' });
+          }
+
+          // Log impersonation stop for audit trail
+          console.log(`AUDIT: Impersonation stopped by super admin ${originalUserId}, was impersonating ${impersonatedUserId} at ${new Date().toISOString()}`);
+
+          res.json({ message: 'Impersonation stopped successfully' });
+        });
       });
     } catch (error) {
       console.error('Stop impersonation error:', error);
