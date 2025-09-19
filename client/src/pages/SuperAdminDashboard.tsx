@@ -170,19 +170,21 @@ export default function SuperAdminDashboard() {
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement & { churchName: string; authorName: string } | null>(null);
   const [bulkSelectedAnnouncements, setBulkSelectedAnnouncements] = useState<Set<string>>(new Set());
 
-  // Platform Settings hooks - moved here to avoid conditional hook calls
+  // Platform Settings hooks - temporarily disabled to isolate crash
   const { data: platformSettings, isLoading: platformSettingsLoading, error: platformSettingsError } = useQuery<PlatformSettings>({
     queryKey: ['/api/super-admin/platform-settings'],
-    enabled: true,
+    enabled: false, // Temporarily disabled
   });
 
-  // Announcement queries and mutations
+  // Announcement queries and mutations - temporarily disabled to isolate crash
   const { data: announcements = [], isLoading: announcementsLoading } = useQuery<(Announcement & { churchName: string; authorName: string })[]>({
     queryKey: ['/api/super-admin/announcements'],
+    enabled: false, // Temporarily disabled
   });
 
   const { data: announcementStats } = useQuery<{ total: number; active: number; byPriority: Record<string, number> }>({
     queryKey: ['/api/super-admin/announcements/stats'],
+    enabled: false, // Temporarily disabled
   });
 
 
@@ -377,23 +379,47 @@ export default function SuperAdminDashboard() {
   // Update platform settings form when data is loaded
   useEffect(() => {
     if (platformSettings) {
-      // Convert dates to datetime-local format and handle null values
-      const formValues: any = {
-        ...platformSettings,
-        maintenanceEnabled: platformSettings.maintenanceEnabled || false,
-        maintenanceMessage: platformSettings.maintenanceMessage || '',
-        currency: platformSettings.currency || 'USD',
-        platformLogo: platformSettings.platformLogo || '',
-        platformDescription: platformSettings.platformDescription || '',
-        maintenanceStartTime: platformSettings.maintenanceStartTime 
-          ? new Date(platformSettings.maintenanceStartTime).toISOString().slice(0, 16)
-          : '',
-        maintenanceEndTime: platformSettings.maintenanceEndTime 
-          ? new Date(platformSettings.maintenanceEndTime).toISOString().slice(0, 16)
-          : '',
-        whitelistIps: platformSettings.whitelistIps || []
-      };
-      platformSettingsForm.reset(formValues);
+      try {
+        // Convert dates to datetime-local format and handle null values
+        const formValues: any = {
+          ...platformSettings,
+          maintenanceEnabled: platformSettings.maintenanceEnabled || false,
+          maintenanceMessage: platformSettings.maintenanceMessage || '',
+          currency: platformSettings.currency || 'USD',
+          platformLogo: platformSettings.platformLogo || '',
+          platformDescription: platformSettings.platformDescription || '',
+          maintenanceStartTime: '',
+          maintenanceEndTime: '',
+          whitelistIps: platformSettings.whitelistIps || []
+        };
+
+        // Safely handle date conversion
+        if (platformSettings.maintenanceStartTime) {
+          try {
+            const startDate = new Date(platformSettings.maintenanceStartTime);
+            if (!isNaN(startDate.getTime())) {
+              formValues.maintenanceStartTime = startDate.toISOString().slice(0, 16);
+            }
+          } catch (e) {
+            console.warn('Invalid maintenance start time:', platformSettings.maintenanceStartTime);
+          }
+        }
+
+        if (platformSettings.maintenanceEndTime) {
+          try {
+            const endDate = new Date(platformSettings.maintenanceEndTime);
+            if (!isNaN(endDate.getTime())) {
+              formValues.maintenanceEndTime = endDate.toISOString().slice(0, 16);
+            }
+          } catch (e) {
+            console.warn('Invalid maintenance end time:', platformSettings.maintenanceEndTime);
+          }
+        }
+
+        platformSettingsForm.reset(formValues);
+      } catch (error) {
+        console.error('Error resetting platform settings form:', error);
+      }
     }
   }, [platformSettings, platformSettingsForm]);
 
