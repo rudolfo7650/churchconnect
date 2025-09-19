@@ -2,7 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer } from "ws";
 import { storage } from "./storage";
-import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema } from "@shared/schema";
+import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema, users } from "@shared/schema";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
 import { sendWelcomeEmail } from "./services/emailService";
 import Stripe from "stripe";
 import multer from "multer";
@@ -1866,6 +1868,107 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         hideHomepageForChurchAdmins: false,
         hideHomepageForSuperAdmins: false
       });
+    }
+  });
+
+  // Church member management routes (Church Admin)
+  app.get('/api/church/members', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const members = await storage.getUsersByChurch(req.churchId);
+      res.json(members);
+    } catch (error) {
+      console.error('Error fetching church members:', error);
+      res.status(500).json({ message: 'Failed to fetch members' });
+    }
+  });
+
+  app.post('/api/church/members', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const insertUserSchema = createInsertSchema(users).omit({ 
+        id: true, 
+        createdAt: true, 
+        updatedAt: true 
+      }).extend({
+        dateOfBirth: z.string().optional().transform((str) => str ? new Date(str) : undefined)
+      });
+      
+      const validatedData = insertUserSchema.parse({
+        ...req.body,
+        churchId: req.churchId
+      });
+
+      const newUser = await storage.createUser(validatedData);
+      res.status(201).json(newUser);
+    } catch (error) {
+      console.error('Error creating user:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Validation failed', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create user' });
+    }
+  });
+
+  app.put('/api/church/members/:id/role', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const { role } = req.body;
+      if (!['member', 'churchAdmin'].includes(role)) {
+        return res.status(400).json({ message: 'Invalid role. Must be member or churchAdmin.' });
+      }
+
+      const updatedUser = await storage.updateUserRole(req.params.id, role);
+      if (!updatedUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      res.json(updatedUser);
+    } catch (error) {
+      console.error('Error updating user role:', error);
+      res.status(500).json({ message: 'Failed to update user role' });
+    }
+  });
+
+  app.put('/api/church/members/:id/status', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const { isActive } = req.body;
+      const updatedUser = await storage.updateUserStatus(req.params.id, isActive);
+      if (!updatedUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      res.json(updatedUser);
+    } catch (error) {
+      console.error('Error updating user status:', error);
+      res.status(500).json({ message: 'Failed to update user status' });
+    }
+  });
+
+  app.delete('/api/church/members/:id', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      await storage.deleteUser(req.params.id);
+      res.status(200).json({ message: 'User deleted successfully' });
+    } catch (error) {
+      console.error('Error deleting user:', error);
+      res.status(500).json({ message: 'Failed to delete user' });
     }
   });
 

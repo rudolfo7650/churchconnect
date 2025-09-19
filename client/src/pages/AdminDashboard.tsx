@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -9,6 +9,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { LiveStreamManager } from "@/components/LiveStreamManager";
 import { MapsIntegration } from "@/components/MapsIntegration";
@@ -52,7 +54,9 @@ import {
   CheckCircle,
   XCircle,
   Clock,
-  MapPin
+  MapPin,
+  Shield,
+  MoreHorizontal
 } from "lucide-react";
 
 export default function AdminDashboard() {
@@ -623,102 +627,376 @@ export default function AdminDashboard() {
   );
 
   // Members Tab Content
-  const MembersTab = () => (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold font-display">Member Management</h2>
-          <p className="text-sm text-muted-foreground">Manage church members and administrators</p>
-        </div>
-        <Button data-testid="button-add-member">
-          <UserPlus className="w-4 h-4 mr-2" />
-          Add Member
-        </Button>
-      </div>
+  const MembersTab = () => {
+    const [memberDialogOpen, setMemberDialogOpen] = useState(false);
+    const [editingMember, setEditingMember] = useState<any>(null);
+    const [memberForm, setMemberForm] = useState({
+      fullName: '',
+      email: '',
+      phone: '',
+      role: 'member',
+      dateOfBirth: '',
+      pin: ''
+    });
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+    // Fetch church members
+    const { data: members = [], isLoading: membersLoading, refetch: refetchMembers } = useQuery({
+      queryKey: ['/api/church/members'],
+    });
+
+    const createMemberMutation = useMutation({
+      mutationFn: (newMember: any) => apiRequest('POST', '/api/church/members', newMember),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['/api/church/members'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/growth'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/timeline'] });
+        setMemberDialogOpen(false);
+        setMemberForm({ fullName: '', email: '', phone: '', role: 'member', dateOfBirth: '', pin: '' });
+        toast({ title: "Success", description: "Member added successfully." });
+      },
+      onError: (error: any) => {
+        toast({ title: "Error", description: error.message || "Failed to add member.", variant: "destructive" });
+      },
+    });
+
+    const updateMemberRoleMutation = useMutation({
+      mutationFn: ({ userId, role }: { userId: string; role: string }) => 
+        apiRequest('PUT', `/api/church/members/${userId}/role`, { role }),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['/api/church/members'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/growth'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/timeline'] });
+        toast({ title: "Success", description: "Member role updated successfully." });
+      },
+      onError: (error: any) => {
+        toast({ title: "Error", description: error.message || "Failed to update member role.", variant: "destructive" });
+      },
+    });
+
+    const updateMemberStatusMutation = useMutation({
+      mutationFn: ({ userId, isActive }: { userId: string; isActive: boolean }) => 
+        apiRequest('PUT', `/api/church/members/${userId}/status`, { isActive }),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['/api/church/members'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/growth'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/timeline'] });
+        toast({ title: "Success", description: "Member status updated successfully." });
+      },
+      onError: (error: any) => {
+        toast({ title: "Error", description: error.message || "Failed to update member status.", variant: "destructive" });
+      },
+    });
+
+    const deleteMemberMutation = useMutation({
+      mutationFn: (userId: string) => apiRequest('DELETE', `/api/church/members/${userId}`),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['/api/church/members'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/growth'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/timeline'] });
+        toast({ title: "Success", description: "Member deleted successfully." });
+      },
+      onError: (error: any) => {
+        toast({ title: "Error", description: error.message || "Failed to delete member.", variant: "destructive" });
+      },
+    });
+
+    const handleCreateMember = (e: React.FormEvent) => {
+      e.preventDefault();
+      createMemberMutation.mutate(memberForm);
+    };
+
+    const handleRoleChange = (userId: string, newRole: string) => {
+      updateMemberRoleMutation.mutate({ userId, role: newRole });
+    };
+
+    const handleStatusToggle = (userId: string, currentStatus: boolean) => {
+      updateMemberStatusMutation.mutate({ userId, isActive: !currentStatus });
+    };
+
+    const handleDeleteMember = (userId: string) => {
+      if (confirm('Are you sure you want to delete this member? This action cannot be undone.')) {
+        deleteMemberMutation.mutate(userId);
+      }
+    };
+
+    const openEditDialog = (member: any) => {
+      setEditingMember(member);
+      setMemberForm({
+        fullName: member.fullName || '',
+        email: member.email || '',
+        phone: member.phone || '',
+        role: member.role || 'member',
+        dateOfBirth: member.dateOfBirth ? new Date(member.dateOfBirth).toISOString().split('T')[0] : '',
+        pin: ''
+      });
+      setMemberDialogOpen(true);
+    };
+
+    const totalMembers = members.length;
+    const activeMembers = members.filter((m: any) => m.isActive).length;
+    const churchAdmins = members.filter((m: any) => m.role === 'churchAdmin').length;
+    const recentMembers = members.filter((m: any) => {
+      const createdAt = new Date(m.createdAt);
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      return createdAt >= weekAgo;
+    }).length;
+
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-semibold font-display">Member Management</h2>
+            <p className="text-sm text-muted-foreground">Manage church members and administrators</p>
+          </div>
+          <Button onClick={() => {
+            setEditingMember(null);
+            setMemberForm({ fullName: '', email: '', phone: '', role: 'member', dateOfBirth: '', pin: '' });
+            setMemberDialogOpen(true);
+          }} data-testid="button-add-member">
+            <UserPlus className="w-4 h-4 mr-2" />
+            Add Member
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="w-5 h-5" />
+                Total Members
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{totalMembers}</div>
+              <p className="text-xs text-muted-foreground">All church members</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserCheck className="w-5 h-5" />
+                Active Members
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{activeMembers}</div>
+              <p className="text-xs text-muted-foreground">Currently active</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Shield className="w-5 h-5" />
+                Church Admins
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{churchAdmins}</div>
+              <p className="text-xs text-muted-foreground">Administrative staff</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="w-5 h-5" />
+                New This Week
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{recentMembers}</div>
+              <p className="text-xs text-muted-foreground">Recent registrations</p>
+            </CardContent>
+          </Card>
+        </div>
+
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="w-5 h-5" />
-              Member Statistics
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle>Church Members</CardTitle>
+              <Button variant="outline" onClick={() => refetchMembers()}>
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Refresh
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex justify-between items-center p-3 rounded-md bg-muted/50">
-              <div>
-                <p className="text-sm font-medium">Total Members</p>
-                <p className="text-xs text-muted-foreground">Active church members</p>
+          <CardContent>
+            {membersLoading ? (
+              <div className="space-y-2">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="h-16 bg-muted rounded animate-pulse" />
+                ))}
               </div>
-              <div className="text-right">
-                <p className="text-lg font-bold">147</p>
-                <Badge variant="secondary" className="text-xs">+12 this month</Badge>
+            ) : members.length === 0 ? (
+              <div className="text-center py-8">
+                <Users className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                <p className="text-lg font-medium">No members found</p>
+                <p className="text-sm text-muted-foreground">Add your first church member to get started.</p>
               </div>
-            </div>
-            <div className="flex justify-between items-center p-3 rounded-md bg-muted/50">
-              <div>
-                <p className="text-sm font-medium">Church Admins</p>
-                <p className="text-xs text-muted-foreground">Administrative staff</p>
+            ) : (
+              <div className="space-y-3">
+                {members.map((member: any) => (
+                  <div key={member.id} className="flex items-center justify-between p-4 rounded-md bg-muted/50">
+                    <div className="flex items-center gap-3">
+                      <Avatar>
+                        <AvatarFallback>{member.fullName?.split(' ').map((n: string) => n[0]).join('') || 'U'}</AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="text-sm font-medium" data-testid={`text-member-name-${member.id}`}>{member.fullName || 'Unknown'}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {member.role === 'churchAdmin' ? 'Church Admin' : 'Member'} • 
+                          Joined {new Date(member.createdAt).toLocaleDateString()}
+                        </p>
+                        {member.email && (
+                          <p className="text-xs text-muted-foreground">{member.email}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge 
+                        variant={member.isActive ? 'default' : 'secondary'}
+                        className="text-xs"
+                        data-testid={`badge-member-status-${member.id}`}
+                      >
+                        {member.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="sm" variant="ghost" data-testid={`button-member-menu-${member.id}`}>
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onClick={() => openEditDialog(member)}>
+                            <Edit className="w-4 h-4 mr-2" />
+                            Edit Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleRoleChange(member.id, member.role === 'churchAdmin' ? 'member' : 'churchAdmin')}>
+                            <Shield className="w-4 h-4 mr-2" />
+                            {member.role === 'churchAdmin' ? 'Remove Admin' : 'Make Admin'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleStatusToggle(member.id, member.isActive)}>
+                            <UserCheck className="w-4 h-4 mr-2" />
+                            {member.isActive ? 'Deactivate' : 'Activate'}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem 
+                            onClick={() => handleDeleteMember(member.id)}
+                            className="text-destructive"
+                          >
+                            <Trash2 className="w-4 h-4 mr-2" />
+                            Delete Member
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="text-right">
-                <p className="text-lg font-bold">3</p>
-                <Badge variant="outline" className="text-xs">Stable</Badge>
-              </div>
-            </div>
-            <div className="flex justify-between items-center p-3 rounded-md bg-muted/50">
-              <div>
-                <p className="text-sm font-medium">New This Week</p>
-                <p className="text-xs text-muted-foreground">Recent registrations</p>
-              </div>
-              <div className="text-right">
-                <p className="text-lg font-bold">5</p>
-                <Badge variant="secondary" className="text-xs">+2 from last week</Badge>
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
 
-        <Card className="md:col-span-2">
-          <CardHeader>
-            <CardTitle>Recent Members</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {[
-                { name: "Sarah Johnson", role: "Member", joined: "2 days ago", status: "Active" },
-                { name: "Michael Brown", role: "Member", joined: "1 week ago", status: "Active" },
-                { name: "Emily Davis", role: "Admin", joined: "2 weeks ago", status: "Active" },
-                { name: "Robert Wilson", role: "Member", joined: "3 weeks ago", status: "Inactive" }
-              ].map((member, index) => (
-                <div key={index} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-blue-50">
-                      <Users className="w-4 h-4 text-blue-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium">{member.name}</p>
-                      <p className="text-xs text-muted-foreground">{member.role} • Joined {member.joined}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge 
-                      variant={member.status === 'Active' ? 'default' : 'secondary'}
-                      className="text-xs"
-                    >
-                      {member.status}
-                    </Badge>
-                    <Button size="sm" variant="ghost" data-testid={`button-edit-member-${index}`}>
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                  </div>
+        {/* Add/Edit Member Dialog */}
+        <Dialog open={memberDialogOpen} onOpenChange={setMemberDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>{editingMember ? 'Edit Member' : 'Add New Member'}</DialogTitle>
+              <DialogDescription>
+                {editingMember ? 'Update member information.' : 'Add a new member to your church.'}
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleCreateMember} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="fullName">Full Name *</Label>
+                  <Input
+                    id="fullName"
+                    required
+                    value={memberForm.fullName}
+                    onChange={(e) => setMemberForm(prev => ({ ...prev, fullName: e.target.value }))}
+                    data-testid="input-member-name"
+                  />
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+                <div className="space-y-2">
+                  <Label htmlFor="role">Role</Label>
+                  <Select value={memberForm.role} onValueChange={(value) => setMemberForm(prev => ({ ...prev, role: value }))}>
+                    <SelectTrigger data-testid="select-member-role">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="member">Member</SelectItem>
+                      <SelectItem value="churchAdmin">Church Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={memberForm.email}
+                    onChange={(e) => setMemberForm(prev => ({ ...prev, email: e.target.value }))}
+                    data-testid="input-member-email"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="phone">Phone</Label>
+                  <Input
+                    id="phone"
+                    value={memberForm.phone}
+                    onChange={(e) => setMemberForm(prev => ({ ...prev, phone: e.target.value }))}
+                    data-testid="input-member-phone"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="dateOfBirth">Date of Birth</Label>
+                  <Input
+                    id="dateOfBirth"
+                    type="date"
+                    value={memberForm.dateOfBirth}
+                    onChange={(e) => setMemberForm(prev => ({ ...prev, dateOfBirth: e.target.value }))}
+                    data-testid="input-member-dob"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="pin">PIN *</Label>
+                  <Input
+                    id="pin"
+                    required
+                    maxLength={4}
+                    placeholder="4-digit PIN"
+                    value={memberForm.pin}
+                    onChange={(e) => setMemberForm(prev => ({ ...prev, pin: e.target.value }))}
+                    data-testid="input-member-pin"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setMemberDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={createMemberMutation.isPending} data-testid="button-save-member">
+                  {createMemberMutation.isPending ? 'Saving...' : editingMember ? 'Update' : 'Add Member'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
-    </div>
-  );
+    );
+  };
 
   // Analytics Tab Content
   const AnalyticsTab = () => (

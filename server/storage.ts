@@ -77,7 +77,7 @@ import {
   type PopularContent
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, or, count, sql } from "drizzle-orm";
+import { eq, desc, and, or, count, sql, gte } from "drizzle-orm";
 import bcrypt from "bcrypt";
 
 export interface IStorage {
@@ -91,8 +91,11 @@ export interface IStorage {
   isUserChurchAdmin(userId: string): Promise<boolean>;
   isUserSuperAdmin(userId: string): Promise<boolean>;
   getAllUsers(): Promise<User[]>;
+  getUsersByChurch(churchId: string): Promise<User[]>;
+  createUser(user: InsertUser): Promise<User>;
   updateUserRole(userId: string, role: string): Promise<User | undefined>;
   updateUserStatus(userId: string, isActive: boolean): Promise<User | undefined>;
+  deleteUser(userId: string): Promise<void>;
 
   // User favorites operations
   getUserFavorites(userId: string): Promise<UserFavorite[]>;
@@ -344,6 +347,32 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     return user;
+  }
+
+  async getUsersByChurch(churchId: string): Promise<User[]> {
+    return await db
+      .select()
+      .from(users)
+      .where(eq(users.churchId, churchId))
+      .orderBy(desc(users.createdAt));
+  }
+
+  async createUser(user: InsertUser): Promise<User> {
+    const hashedPin = user.pin ? await bcrypt.hash(user.pin, 10) : null;
+    const [newUser] = await db
+      .insert(users)
+      .values({
+        ...user,
+        pin: hashedPin,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      })
+      .returning();
+    return newUser;
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    await db.delete(users).where(eq(users.id, userId));
   }
 
   // User favorites operations
