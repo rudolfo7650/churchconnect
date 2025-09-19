@@ -3829,6 +3829,39 @@ export default function SuperAdminDashboard() {
                       />
                     </CardContent>
                   </Card>
+
+                  {/* Access Control Settings */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Shield className="w-5 h-5" />
+                        Access Control Settings
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <FormField
+                        control={platformSettingsForm.control}
+                        name="hideHomepageForAdmins"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
+                            <div className="space-y-0.5">
+                              <FormLabel>Hide Homepage for Admins</FormLabel>
+                              <div className="text-sm text-muted-foreground">
+                                When enabled, Church Admin and Super Admin users will not have access to the homepage
+                              </div>
+                            </div>
+                            <FormControl>
+                              <Switch
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                data-testid="switch-hide-homepage-admins"
+                              />
+                            </FormControl>
+                          </FormItem>
+                        )}
+                      />
+                    </CardContent>
+                  </Card>
                   
                   <div className="flex gap-2">
                     <Button 

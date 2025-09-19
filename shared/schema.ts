@@ -753,6 +753,9 @@ export const platformSettings = pgTable("platform_settings", {
   timezone: varchar("timezone").default("America/New_York"),
   platformDescription: text("platform_description"),
   
+  // Access control settings
+  hideHomepageForAdmins: boolean("hide_homepage_for_admins").default(false),
+  
   // Email templates
   welcomeEmailSubject: text("welcome_email_subject").default("Welcome to {{platform_name}}!"),
   welcomeEmailBody: text("welcome_email_body").default("Dear {{user_name}},\n\nWelcome to {{platform_name}}! We're excited to have you join our community.\n\nBest regards,\n{{platform_name}} Team"),

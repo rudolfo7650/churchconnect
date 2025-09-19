@@ -71,9 +71,19 @@ function AuthenticatedRouter() {
     refetchOnWindowFocus: false
   });
 
+  const { data: platformSettings } = useQuery({
+    queryKey: ['/api/platform-settings'],
+    retry: false,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+  });
+
+  // Check if homepage should be hidden for admins
+  const shouldHideHomepage = platformSettings?.hideHomepageForAdmins && 
+    (user?.role === "churchAdmin" || user?.role === "superAdmin");
+
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      {!shouldHideHomepage && <Route path="/" component={Home} />}
       <Route path="/events" component={Events} />
       <Route path="/messages" component={Messages} />
       <Route path="/shop" component={Shop} />
@@ -87,6 +97,13 @@ function AuthenticatedRouter() {
           <Route path="/super-admin" component={SuperAdminDashboard} />
           <Route path="/payment-providers" component={PaymentProviders} />
         </>
+      )}
+      {/* Redirect admins to their dashboard if homepage is hidden */}
+      {shouldHideHomepage && user?.role === "churchAdmin" && (
+        <Route path="/" component={() => { window.location.href = '/admin'; return null; }} />
+      )}
+      {shouldHideHomepage && user?.role === "superAdmin" && (
+        <Route path="/" component={() => { window.location.href = '/super-admin'; return null; }} />
       )}
       <Route component={NotFound} />
     </Switch>

@@ -1850,6 +1850,23 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Public platform settings endpoint for access control
+  app.get('/api/platform-settings', async (req: any, res) => {
+    try {
+      const settings = await storage.getPlatformSettings();
+      // Only return access control settings that are safe to expose publicly
+      res.json({
+        hideHomepageForAdmins: settings?.hideHomepageForAdmins || false
+      });
+    } catch (error) {
+      console.error('Get platform settings error:', error);
+      // Return default values if there's an error
+      res.json({
+        hideHomepageForAdmins: false
+      });
+    }
+  });
+
   // Analytics routes (Super Admin only)
 
   // GET /api/super-admin/analytics/overview - Get platform overview analytics
