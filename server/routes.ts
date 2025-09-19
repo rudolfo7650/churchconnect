@@ -209,7 +209,9 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         fullName: user.fullName,
         email: user.email,
         role: user.role,
-        churchId: user.churchId
+        churchId: user.churchId,
+        isImpersonating: !!(req as any).session?.originalSession,
+        originalSession: (req as any).session?.originalSession || null
       });
     } catch (error) {
       console.error('Get user error:', error);
@@ -252,6 +254,16 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     req.userId = userId;
     req.churchId = req.session.churchId;
     req.userRole = req.session.userRole;
+    
+    // Debug logging for super admin authentication
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Authentication middleware - Session data:', {
+        userId: req.session.userId,
+        userRole: req.session.userRole,
+        churchId: req.session.churchId
+      });
+    }
+    
     next();
   };
 
@@ -594,7 +606,12 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
 
   // Middleware to check super admin role
   const requireSuperAdmin = (req: any, res: any, next: any) => {
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Super admin middleware check - userRole:', req.userRole, 'expected: superAdmin');
+    }
+    
     if (req.userRole !== 'superAdmin') {
+      console.log('Super admin access denied - userRole:', req.userRole, 'is not superAdmin');
       return res.status(403).json({ message: 'Super admin access required' });
     }
     next();

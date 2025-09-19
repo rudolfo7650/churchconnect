@@ -3081,16 +3081,19 @@ export default function SuperAdminDashboard() {
 
   const impersonateMutation = useMutation({
     mutationFn: async (userId: string) => {
-      const response = await apiRequest('/api/auth/impersonate', {
-        method: 'POST',
-        body: JSON.stringify({ userId })
+      const response = await apiRequest('POST', '/api/auth/impersonate', {
+        userId
       });
       return response;
     },
     onSuccess: (data: any) => {
+      console.log('Impersonation success response:', data);
+      
+      const impersonatedName = data?.impersonatedUser?.fullName || data?.message || 'Church Admin';
+      
       toast({
         title: "Impersonation Started",
-        description: `Now logged in as ${data.impersonatedUser.fullName}. Navigate to Admin Dashboard to troubleshoot.`
+        description: `Now logged in as ${impersonatedName}. Navigate to Admin Dashboard to troubleshoot.`
       });
       // Redirect to home or admin dashboard after impersonation
       window.location.href = '/admin';

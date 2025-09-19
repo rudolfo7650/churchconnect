@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserProfile } from "@/components/UserProfile";
 import { CartButton } from "@/components/CartButton";
 import { NotificationBell } from "@/components/NotificationBell";
+import ImpersonationIndicator from "@/components/ImpersonationIndicator";
 import { useState, useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
@@ -150,6 +151,7 @@ function AppContent() {
     // Show layout with bottom navigation for authenticated users
     return (
       <div className="min-h-screen bg-background">
+      <ImpersonationIndicator />
       <header className="flex items-center justify-between p-2 border-b bg-gradient-to-r from-purple-600 to-blue-600 sticky top-0 z-40">
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-semibold text-white">Church Connect</h1>
