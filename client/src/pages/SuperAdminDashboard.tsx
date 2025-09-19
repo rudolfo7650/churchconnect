@@ -3830,60 +3830,6 @@ export default function SuperAdminDashboard() {
                     </CardContent>
                   </Card>
 
-                  {/* Access Control Settings */}
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <Shield className="w-5 h-5" />
-                        Access Control Settings
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                      <FormField
-                        control={platformSettingsForm.control}
-                        name="hideHomepageForChurchAdmins"
-                        render={({ field }) => (
-                          <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
-                            <div className="space-y-0.5">
-                              <FormLabel>Hide Homepage for Church Admins</FormLabel>
-                              <div className="text-sm text-muted-foreground">
-                                When enabled, Church Admin users will not have access to the homepage and will be redirected to their admin dashboard
-                              </div>
-                            </div>
-                            <FormControl>
-                              <Switch
-                                checked={field.value}
-                                onCheckedChange={field.onChange}
-                                data-testid="switch-hide-homepage-church-admins"
-                              />
-                            </FormControl>
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <FormField
-                        control={platformSettingsForm.control}
-                        name="hideHomepageForSuperAdmins"
-                        render={({ field }) => (
-                          <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
-                            <div className="space-y-0.5">
-                              <FormLabel>Hide Homepage for Super Admins</FormLabel>
-                              <div className="text-sm text-muted-foreground">
-                                When enabled, Super Admin users will not have access to the homepage and will be redirected to their super admin dashboard
-                              </div>
-                            </div>
-                            <FormControl>
-                              <Switch
-                                checked={field.value}
-                                onCheckedChange={field.onChange}
-                                data-testid="switch-hide-homepage-super-admins"
-                              />
-                            </FormControl>
-                          </FormItem>
-                        )}
-                      />
-                    </CardContent>
-                  </Card>
                   
                   <div className="flex gap-2">
                     <Button 
