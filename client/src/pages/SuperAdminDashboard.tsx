@@ -148,6 +148,8 @@ export default function SuperAdminDashboard() {
   
   // Plan management state
   const [addPlanDialogOpen, setAddPlanDialogOpen] = useState(false);
+  const [editPlanDialogOpen, setEditPlanDialogOpen] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
   
   // Notification management state
   const [notificationOpen, setNotificationOpen] = useState(false);
@@ -315,6 +317,62 @@ export default function SuperAdminDashboard() {
       });
     }
   });
+
+  // Edit Plan form
+  const editPlanForm = useForm<InsertSubscriptionPlan>({
+    resolver: zodResolver(insertSubscriptionPlanSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      price: '0.00',
+      currency: 'USD',
+      billingInterval: 'monthly',
+      maxMembers: undefined,
+      maxEvents: undefined,
+      maxStorage: undefined,
+      isActive: true,
+    }
+  });
+
+  const updatePlanMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<InsertSubscriptionPlan> }) => {
+      return apiRequest('PATCH', `/api/super-admin/subscription-plans/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/subscription-plans'] });
+      toast({
+        title: "Success",
+        description: "Subscription plan updated successfully!"
+      });
+      setEditPlanDialogOpen(false);
+      setSelectedPlan(null);
+      editPlanForm.reset();
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update subscription plan",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Plan action handlers
+  const handleEditPlan = (plan: SubscriptionPlan) => {
+    setSelectedPlan(plan);
+    editPlanForm.reset({
+      name: plan.name,
+      description: plan.description || '',
+      price: plan.price,
+      currency: plan.currency,
+      billingInterval: plan.billingInterval,
+      maxMembers: plan.maxMembers,
+      maxEvents: plan.maxEvents,
+      maxStorage: plan.maxStorage,
+      isActive: plan.isActive,
+    });
+    setEditPlanDialogOpen(true);
+  };
 
   const platformSettingsForm = useForm<InsertPlatformSettings>({
     resolver: zodResolver(insertPlatformSettingsSchema),
@@ -3009,10 +3067,24 @@ export default function SuperAdminDashboard() {
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-2">
-                                <Button size="sm" variant="outline" data-testid={`button-edit-plan-${plan.id}`}>
+                                <Button 
+                                  size="sm" 
+                                  variant="outline" 
+                                  onClick={() => handleEditPlan(plan)}
+                                  data-testid={`button-edit-plan-${plan.id}`}
+                                >
                                   <Edit className="h-4 w-4" />
                                 </Button>
-                                <Button size="sm" variant="outline">
+                                <Button 
+                                  size="sm" 
+                                  variant="outline"
+                                  onClick={() => {
+                                    toast({
+                                      title: "More Options",
+                                      description: "Additional plan options coming soon!"
+                                    });
+                                  }}
+                                >
                                   <MoreHorizontal className="h-4 w-4" />
                                 </Button>
                               </div>
@@ -3128,10 +3200,29 @@ export default function SuperAdminDashboard() {
                               </TableCell>
                               <TableCell>
                                 <div className="flex items-center gap-2">
-                                  <Button size="sm" variant="outline" data-testid={`button-manage-subscription-${subscription.id}`}>
+                                  <Button 
+                                    size="sm" 
+                                    variant="outline" 
+                                    onClick={() => {
+                                      toast({
+                                        title: "Manage Subscription",
+                                        description: "Subscription management interface coming soon!"
+                                      });
+                                    }}
+                                    data-testid={`button-manage-subscription-${subscription.id}`}
+                                  >
                                     <Edit className="h-4 w-4" />
                                   </Button>
-                                  <Button size="sm" variant="outline">
+                                  <Button 
+                                    size="sm" 
+                                    variant="outline"
+                                    onClick={() => {
+                                      toast({
+                                        title: "More Options",
+                                        description: "Additional subscription options coming soon!"
+                                      });
+                                    }}
+                                  >
                                     <MoreHorizontal className="h-4 w-4" />
                                   </Button>
                                 </div>
@@ -6088,6 +6179,112 @@ export default function SuperAdminDashboard() {
                   {createPlanMutation.isPending ? "Creating..." : "Create Plan"}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setAddPlanDialogOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Plan Dialog */}
+      <Dialog open={editPlanDialogOpen} onOpenChange={setEditPlanDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Subscription Plan</DialogTitle>
+          </DialogHeader>
+          <Form {...editPlanForm}>
+            <form onSubmit={editPlanForm.handleSubmit((data) => {
+              if (selectedPlan) {
+                updatePlanMutation.mutate({ id: selectedPlan.id, data });
+              }
+            })} className="space-y-4">
+              <FormField
+                control={editPlanForm.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Plan Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Basic Plan" {...field} data-testid="input-edit-plan-name" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editPlanForm.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Plan description..." {...field} data-testid="textarea-edit-plan-description" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editPlanForm.control}
+                name="price"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Price</FormLabel>
+                    <FormControl>
+                      <Input type="number" step="0.01" placeholder="9.99" {...field} data-testid="input-edit-plan-price" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editPlanForm.control}
+                name="billingInterval"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Billing Interval</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-edit-billing-interval">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="monthly">Monthly</SelectItem>
+                        <SelectItem value="yearly">Yearly</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editPlanForm.control}
+                name="isActive"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
+                    <div className="space-y-0.5">
+                      <FormLabel>Active Plan</FormLabel>
+                      <div className="text-sm text-muted-foreground">
+                        Available for new subscriptions
+                      </div>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        data-testid="switch-edit-plan-active"
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <div className="flex gap-2 pt-4">
+                <Button type="submit" disabled={updatePlanMutation.isPending} data-testid="button-update-plan">
+                  {updatePlanMutation.isPending ? "Updating..." : "Update Plan"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setEditPlanDialogOpen(false)}>
                   Cancel
                 </Button>
               </div>
