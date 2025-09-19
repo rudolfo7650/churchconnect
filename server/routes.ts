@@ -590,6 +590,65 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Super Admin Announcement Management API
+  app.get('/api/super-admin/announcements', requireSuperAdmin, async (req: any, res) => {
+    try {
+      const announcements = await storage.getAllAnnouncements();
+      res.json(announcements);
+    } catch (error) {
+      console.error('Get all announcements error:', error);
+      res.status(500).json({ message: 'Failed to get announcements' });
+    }
+  });
+
+  app.get('/api/super-admin/announcements/stats', requireSuperAdmin, async (req: any, res) => {
+    try {
+      const stats = await storage.getAnnouncementStats();
+      res.json(stats);
+    } catch (error) {
+      console.error('Get announcement stats error:', error);
+      res.status(500).json({ message: 'Failed to get announcement statistics' });
+    }
+  });
+
+  app.post('/api/super-admin/announcements', requireSuperAdmin, async (req: any, res) => {
+    try {
+      const announcementData = insertAnnouncementSchema.parse(req.body);
+      const announcement = await storage.createAnnouncement({
+        ...announcementData,
+        authorId: req.userId,
+        churchId: req.body.churchId || req.churchId // Allow specifying churchId for super admin
+      });
+      res.status(201).json(announcement);
+    } catch (error) {
+      console.error('Super admin create announcement error:', error);
+      res.status(500).json({ message: 'Failed to create announcement' });
+    }
+  });
+
+  app.put('/api/super-admin/announcements/:id', requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      const updates = insertAnnouncementSchema.partial().parse(req.body);
+      const announcement = await storage.updateAnnouncement(id, updates);
+      res.json(announcement);
+    } catch (error) {
+      console.error('Update announcement error:', error);
+      res.status(500).json({ message: 'Failed to update announcement' });
+    }
+  });
+
+  app.delete('/api/super-admin/announcements/:id', requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteAnnouncement(id);
+      res.json({ message: 'Announcement deleted successfully' });
+    } catch (error) {
+      console.error('Delete announcement error:', error);
+      res.status(500).json({ message: 'Failed to delete announcement' });
+    }
+  });
+
   // Products API
   app.get('/api/products', requireAuth, async (req: any, res) => {
     try {

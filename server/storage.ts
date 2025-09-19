@@ -137,6 +137,12 @@ export interface IStorage {
   // Announcement operations
   getAnnouncementsByChurch(churchId: string): Promise<Announcement[]>;
   createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement>;
+  
+  // Super admin announcement operations
+  getAllAnnouncements(): Promise<(Announcement & { churchName: string; authorName: string })[]>;
+  updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement>;
+  deleteAnnouncement(id: string): Promise<void>;
+  getAnnouncementStats(): Promise<{ total: number; active: number; byPriority: Record<string, number> }>;
 
   // Product operations
   getProductsByChurch(churchId: string): Promise<Product[]>;
@@ -712,6 +718,76 @@ export class DatabaseStorage implements IStorage {
   async createAnnouncement(announcementData: InsertAnnouncement): Promise<Announcement> {
     const [announcement] = await db.insert(announcements).values(announcementData).returning();
     return announcement;
+  }
+
+  // Super admin announcement operations
+  async getAllAnnouncements(): Promise<(Announcement & { churchName: string; authorName: string })[]> {
+    return await db.select({
+      id: announcements.id,
+      title: announcements.title,
+      content: announcements.content,
+      priority: announcements.priority,
+      category: announcements.category,
+      authorId: announcements.authorId,
+      churchId: announcements.churchId,
+      isActive: announcements.isActive,
+      createdAt: announcements.createdAt,
+      updatedAt: announcements.updatedAt,
+      churchName: churches.name,
+      authorName: users.fullName
+    })
+    .from(announcements)
+    .leftJoin(churches, eq(announcements.churchId, churches.id))
+    .leftJoin(users, eq(announcements.authorId, users.id))
+    .orderBy(desc(announcements.createdAt));
+  }
+
+  async updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement> {
+    const [announcement] = await db
+      .update(announcements)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(announcements.id, id))
+      .returning();
+    
+    if (!announcement) {
+      throw new Error('Announcement not found');
+    }
+    
+    return announcement;
+  }
+
+  async deleteAnnouncement(id: string): Promise<void> {
+    const result = await db
+      .update(announcements)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(announcements.id, id))
+      .returning();
+      
+    if (result.length === 0) {
+      throw new Error('Announcement not found');
+    }
+  }
+
+  async getAnnouncementStats(): Promise<{ total: number; active: number; byPriority: Record<string, number> }> {
+    const stats = await db.select({
+      total: sql<number>`count(*)::integer`,
+      active: sql<number>`sum(case when is_active = true then 1 else 0 end)::integer`,
+      high: sql<number>`sum(case when priority = 'high' and is_active = true then 1 else 0 end)::integer`,
+      medium: sql<number>`sum(case when priority = 'medium' and is_active = true then 1 else 0 end)::integer`,
+      low: sql<number>`sum(case when priority = 'low' and is_active = true then 1 else 0 end)::integer`
+    })
+    .from(announcements);
+
+    const result = stats[0];
+    return {
+      total: result.total,
+      active: result.active,
+      byPriority: {
+        high: result.high,
+        medium: result.medium,
+        low: result.low
+      }
+    };
   }
 
   // Product operations
