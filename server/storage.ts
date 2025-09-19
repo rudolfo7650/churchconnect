@@ -70,6 +70,12 @@ import {
   platformSettings,
   type PlatformSettings,
   type InsertPlatformSettings,
+  dashboardFeatureSettings,
+  type DashboardFeatureSettings,
+  type InsertDashboardFeatureSettings,
+  userPermissionOverrides,
+  type UserPermissionOverride,
+  type InsertUserPermissionOverride,
   type AnalyticsOverview,
   type ChurchAnalytics,
   type RevenueAnalytics,
@@ -257,6 +263,17 @@ export interface IStorage {
   // Platform Settings operations
   getPlatformSettings(): Promise<PlatformSettings>;
   updatePlatformSettings(settings: Partial<InsertPlatformSettings>): Promise<PlatformSettings>;
+
+  // Dashboard feature settings operations
+  getDashboardFeatureSettings(): Promise<DashboardFeatureSettings>;
+  updateDashboardFeatureSettings(settings: Partial<InsertDashboardFeatureSettings>): Promise<DashboardFeatureSettings>;
+
+  // User permission override operations
+  getUserPermissionOverride(userId: string): Promise<UserPermissionOverride | undefined>;
+  getAllUserPermissionOverrides(): Promise<UserPermissionOverride[]>;
+  createUserPermissionOverride(override: InsertUserPermissionOverride): Promise<UserPermissionOverride>;
+  updateUserPermissionOverride(userId: string, override: Partial<InsertUserPermissionOverride>): Promise<UserPermissionOverride>;
+  deleteUserPermissionOverride(userId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2030,6 +2047,80 @@ export class DatabaseStorage implements IStorage {
       .returning();
     
     return updatedSettings;
+  }
+
+  // Dashboard feature settings operations
+  async getDashboardFeatureSettings(): Promise<DashboardFeatureSettings> {
+    const [settings] = await db.select().from(dashboardFeatureSettings).limit(1);
+    
+    if (!settings) {
+      // Create default settings if none exist
+      const [defaultSettings] = await db
+        .insert(dashboardFeatureSettings)
+        .values({})
+        .returning();
+      return defaultSettings;
+    }
+    
+    return settings;
+  }
+
+  async updateDashboardFeatureSettings(settingsUpdate: Partial<InsertDashboardFeatureSettings>): Promise<DashboardFeatureSettings> {
+    // First ensure settings exist
+    const currentSettings = await this.getDashboardFeatureSettings();
+    
+    const [updatedSettings] = await db
+      .update(dashboardFeatureSettings)
+      .set({
+        ...settingsUpdate,
+        updatedAt: new Date(),
+      })
+      .where(eq(dashboardFeatureSettings.id, currentSettings.id))
+      .returning();
+    
+    return updatedSettings;
+  }
+
+  // User permission override operations
+  async getUserPermissionOverride(userId: string): Promise<UserPermissionOverride | undefined> {
+    const [override] = await db
+      .select()
+      .from(userPermissionOverrides)
+      .where(eq(userPermissionOverrides.userId, userId));
+    return override;
+  }
+
+  async getAllUserPermissionOverrides(): Promise<UserPermissionOverride[]> {
+    return await db
+      .select()
+      .from(userPermissionOverrides)
+      .orderBy(desc(userPermissionOverrides.createdAt));
+  }
+
+  async createUserPermissionOverride(override: InsertUserPermissionOverride): Promise<UserPermissionOverride> {
+    const [newOverride] = await db
+      .insert(userPermissionOverrides)
+      .values(override)
+      .returning();
+    return newOverride;
+  }
+
+  async updateUserPermissionOverride(userId: string, overrideUpdate: Partial<InsertUserPermissionOverride>): Promise<UserPermissionOverride> {
+    const [updatedOverride] = await db
+      .update(userPermissionOverrides)
+      .set({
+        ...overrideUpdate,
+        updatedAt: new Date(),
+      })
+      .where(eq(userPermissionOverrides.userId, userId))
+      .returning();
+    return updatedOverride;
+  }
+
+  async deleteUserPermissionOverride(userId: string): Promise<void> {
+    await db
+      .delete(userPermissionOverrides)
+      .where(eq(userPermissionOverrides.userId, userId));
   }
 }
 

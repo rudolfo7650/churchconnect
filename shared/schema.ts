@@ -807,6 +807,88 @@ export const selectPlatformSettingsSchema = createSelectSchema(platformSettings)
 export type PlatformSettings = typeof platformSettings.$inferSelect;
 export type InsertPlatformSettings = z.infer<typeof insertPlatformSettingsSchema>;
 
+// Dashboard Feature Settings table (Global dashboard feature control)
+export const dashboardFeatureSettings = pgTable("dashboard_feature_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  // Core Dashboard Features
+  showEvents: boolean("show_events").default(true),
+  showAnnouncements: boolean("show_announcements").default(true),
+  showPrayerRequests: boolean("show_prayer_requests").default(true),
+  showLiveStreams: boolean("show_live_streams").default(true),
+  showBirthdays: boolean("show_birthdays").default(true),
+  showAnniversaries: boolean("show_anniversaries").default(true),
+  showCommunityEvents: boolean("show_community_events").default(true),
+  showMapsIntegration: boolean("show_maps_integration").default(false),
+  
+  // Action Permissions
+  allowEventRegistration: boolean("allow_event_registration").default(true),
+  allowPrayerSubmission: boolean("allow_prayer_submission").default(true),
+  allowAnnouncementComments: boolean("allow_announcement_comments").default(true),
+  
+  // Layout Settings
+  showCarousel: boolean("show_carousel").default(true),
+  compactLayout: boolean("compact_layout").default(false),
+  showFeatureDescriptions: boolean("show_feature_descriptions").default(true),
+  showQuickActions: boolean("show_quick_actions").default(true),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// User Permission Overrides table (User-specific permission overrides)
+export const userPermissionOverrides = pgTable("user_permission_overrides", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  
+  // Override Dashboard Features (null = use global setting)
+  showEvents: boolean("show_events"),
+  showAnnouncements: boolean("show_announcements"),
+  showPrayerRequests: boolean("show_prayer_requests"),
+  showLiveStreams: boolean("show_live_streams"),
+  showBirthdays: boolean("show_birthdays"),
+  showAnniversaries: boolean("show_anniversaries"),
+  showCommunityEvents: boolean("show_community_events"),
+  showMapsIntegration: boolean("show_maps_integration"),
+  
+  // Override Action Permissions (null = use global setting)
+  allowEventRegistration: boolean("allow_event_registration"),
+  allowPrayerSubmission: boolean("allow_prayer_submission"),
+  allowAnnouncementComments: boolean("allow_announcement_comments"),
+  
+  // Override Layout Settings (null = use global setting)
+  showCarousel: boolean("show_carousel"),
+  compactLayout: boolean("compact_layout"),
+  showFeatureDescriptions: boolean("show_feature_descriptions"),
+  showQuickActions: boolean("show_quick_actions"),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [unique().on(table.userId)]); // One override per user
+
+// Dashboard Feature Settings schemas
+export const insertDashboardFeatureSettingsSchema = createInsertSchema(dashboardFeatureSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const selectDashboardFeatureSettingsSchema = createSelectSchema(dashboardFeatureSettings);
+
+export type DashboardFeatureSettings = typeof dashboardFeatureSettings.$inferSelect;
+export type InsertDashboardFeatureSettings = z.infer<typeof insertDashboardFeatureSettingsSchema>;
+
+// User Permission Override schemas
+export const insertUserPermissionOverrideSchema = createInsertSchema(userPermissionOverrides).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const selectUserPermissionOverrideSchema = createSelectSchema(userPermissionOverrides);
+
+export type UserPermissionOverride = typeof userPermissionOverrides.$inferSelect;
+export type InsertUserPermissionOverride = z.infer<typeof insertUserPermissionOverrideSchema>;
+
 // Analytics Types
 export interface AnalyticsOverview {
   totalChurches: number;

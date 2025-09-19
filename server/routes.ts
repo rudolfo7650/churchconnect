@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer } from "ws";
 import { storage } from "./storage";
-import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema, users } from "@shared/schema";
+import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema, users, insertDashboardFeatureSettingsSchema, insertUserPermissionOverrideSchema } from "@shared/schema";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { sendWelcomeEmail } from "./services/emailService";
@@ -2097,6 +2097,106 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     } catch (error) {
       console.error('Get popular content analytics error:', error);
       res.status(500).json({ message: 'Failed to get popular content analytics' });
+    }
+  });
+
+  // Member Dashboard Control routes (Super Admin only)
+  
+  // GET /api/super-admin/member-dashboard/settings - Get global dashboard feature settings
+  app.get('/api/super-admin/member-dashboard/settings', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const settings = await storage.getDashboardFeatureSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error('Get dashboard feature settings error:', error);
+      res.status(500).json({ message: 'Failed to get dashboard feature settings' });
+    }
+  });
+
+  // PUT /api/super-admin/member-dashboard/settings - Update global dashboard feature settings  
+  app.put('/api/super-admin/member-dashboard/settings', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const validatedData = insertDashboardFeatureSettingsSchema.partial().parse(req.body);
+      const updatedSettings = await storage.updateDashboardFeatureSettings(validatedData);
+      res.json(updatedSettings);
+    } catch (error: any) {
+      console.error('Update dashboard feature settings error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid dashboard settings data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update dashboard feature settings' });
+    }
+  });
+
+  // GET /api/super-admin/member-dashboard/overrides - Get all user permission overrides
+  app.get('/api/super-admin/member-dashboard/overrides', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const overrides = await storage.getAllUserPermissionOverrides();
+      res.json(overrides);
+    } catch (error) {
+      console.error('Get user permission overrides error:', error);
+      res.status(500).json({ message: 'Failed to get user permission overrides' });
+    }
+  });
+
+  // POST /api/super-admin/member-dashboard/overrides - Create user permission override
+  app.post('/api/super-admin/member-dashboard/overrides', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const validatedData = insertUserPermissionOverrideSchema.parse(req.body);
+      
+      // Check if override already exists for this user
+      const existingOverride = await storage.getUserPermissionOverride(validatedData.userId);
+      if (existingOverride) {
+        return res.status(409).json({ message: 'User permission override already exists. Use PUT to update.' });
+      }
+      
+      const newOverride = await storage.createUserPermissionOverride(validatedData);
+      res.status(201).json(newOverride);
+    } catch (error: any) {
+      console.error('Create user permission override error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid override data', errors: error.errors });
+      }
+      // Handle unique constraint violation if check above somehow missed it
+      if (error.message && error.message.includes('unique')) {
+        return res.status(409).json({ message: 'User permission override already exists' });
+      }
+      res.status(500).json({ message: 'Failed to create user permission override' });
+    }
+  });
+
+  // PUT /api/super-admin/member-dashboard/overrides/:userId - Update user permission override
+  app.put('/api/super-admin/member-dashboard/overrides/:userId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const validatedData = insertUserPermissionOverrideSchema.partial().parse(req.body);
+      
+      // Check if override exists first
+      const existingOverride = await storage.getUserPermissionOverride(userId);
+      if (!existingOverride) {
+        return res.status(404).json({ message: 'User permission override not found' });
+      }
+      
+      const updatedOverride = await storage.updateUserPermissionOverride(userId, validatedData);
+      res.json(updatedOverride);
+    } catch (error: any) {
+      console.error('Update user permission override error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid override data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update user permission override' });
+    }
+  });
+
+  // DELETE /api/super-admin/member-dashboard/overrides/:userId - Delete user permission override
+  app.delete('/api/super-admin/member-dashboard/overrides/:userId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      await storage.deleteUserPermissionOverride(userId);
+      res.status(204).send();
+    } catch (error) {
+      console.error('Delete user permission override error:', error);
+      res.status(500).json({ message: 'Failed to delete user permission override' });
     }
   });
 
