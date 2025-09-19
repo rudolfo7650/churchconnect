@@ -75,10 +75,10 @@ export function UserProfile() {
       <DropdownMenuTrigger asChild>
         <Button 
           variant="ghost" 
-          className="h-8 w-8 rounded-full" 
+          size="icon"
           data-testid="button-user-profile"
         >
-          <Avatar className="h-8 w-8">
+          <Avatar className="h-6 w-6">
             <AvatarImage src="" alt={user.fullName} />
             <AvatarFallback className="text-xs">
               {initials}

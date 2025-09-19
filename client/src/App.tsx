@@ -1,13 +1,11 @@
 import { Switch, Route } from "wouter";
-import { queryClient, apiRequest } from "./lib/queryClient";
+import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BottomNavigation } from "@/components/BottomNavigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Button } from "@/components/ui/button";
-import { LogOut } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { UserProfile } from "@/components/UserProfile";
 import { useState, useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
@@ -29,45 +27,6 @@ type User = {
   role: string;
   churchId: string;
 };
-
-function LogoutButton() {
-  const { toast } = useToast();
-
-  const handleLogout = async () => {
-    try {
-      await apiRequest('POST', '/api/auth/logout');
-      
-      toast({
-        title: "Logged Out",
-        description: "You have been successfully logged out."
-      });
-      
-      // Clear React Query cache and refresh page
-      queryClient.clear();
-      window.location.reload();
-    } catch (error: any) {
-      console.error('Logout failed:', error);
-      toast({
-        title: "Logout Failed",
-        description: error.message || "Failed to logout. Please try again.",
-        variant: "destructive"
-      });
-    }
-  };
-
-  return (
-    <Button 
-      variant="ghost" 
-      size="sm"
-      onClick={handleLogout}
-      data-testid="button-logout"
-      className="gap-2"
-    >
-      <LogOut size={16} />
-      Logout
-    </Button>
-  );
-}
 
 
 function UnauthenticatedRouter() {
@@ -147,13 +106,13 @@ function AppContent() {
   // Show layout with bottom navigation for authenticated users
   return (
     <div className="min-h-screen bg-background">
-      <header className="flex items-center justify-between p-2 border-b bg-gray-100 sticky top-0 z-40">
+      <header className="flex items-center justify-between p-2 border-b bg-gray-100 dark:bg-neutral-900 sticky top-0 z-40">
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-semibold text-foreground">Church Connect</h1>
         </div>
         <div className="flex items-center gap-2">
-          <LogoutButton />
           <ThemeToggle />
+          <UserProfile />
         </div>
       </header>
       <main className="pb-20 overflow-auto">
