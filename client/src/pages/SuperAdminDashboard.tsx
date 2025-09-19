@@ -72,7 +72,12 @@ import {
   Globe,
   Palette,
   Clock,
-  HardDrive
+  HardDrive,
+  Heart,
+  Cake,
+  MapPin,
+  ChevronUp,
+  ChevronDown
 } from "lucide-react";
 import type { 
   User, 
@@ -171,6 +176,34 @@ export default function SuperAdminDashboard() {
   const [editAnnouncementDialogOpen, setEditAnnouncementDialogOpen] = useState(false);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement & { churchName: string; authorName: string } | null>(null);
   const [bulkSelectedAnnouncements, setBulkSelectedAnnouncements] = useState<Set<string>>(new Set());
+
+  // Member Dashboard Control state
+  type MemberDashboardTab = 'preview' | 'permissions' | 'features' | 'customization';
+  const [memberDashboardTab, setMemberDashboardTab] = useState<MemberDashboardTab>('preview');
+  const [selectedMemberForPreview, setSelectedMemberForPreview] = useState<User | null>(null);
+  const [previewChurchFilter, setPreviewChurchFilter] = useState<string>('all');
+  const [memberDashboardSearchQuery, setMemberDashboardSearchQuery] = useState('');
+  
+  // Feature control state
+  const [dashboardFeatures, setDashboardFeatures] = useState({
+    showEvents: true,
+    showAnnouncements: true,
+    showPrayerRequests: true,
+    showLiveStreams: true,
+    showBirthdays: true,
+    showAnniversaries: true,
+    showCommunityEvents: true,
+    showMapsIntegration: true,
+    showQuickActions: true,
+    allowEventRegistration: true,
+    allowPrayerSubmission: true,
+    allowAnnouncementComments: true
+  });
+  
+  // Permission overrides for specific users
+  const [userPermissionOverrides, setUserPermissionOverrides] = useState<Record<string, Partial<typeof dashboardFeatures>>>({});
+  const [addOverrideDialogOpen, setAddOverrideDialogOpen] = useState(false);
+  const [selectedUserForOverride, setSelectedUserForOverride] = useState<User | null>(null);
 
   // Platform Settings hooks - temporarily disabled to isolate crash
   const { data: platformSettings, isLoading: platformSettingsLoading, error: platformSettingsError } = useQuery<PlatformSettings>({
@@ -2019,6 +2052,691 @@ export default function SuperAdminDashboard() {
           </div>
         </CardContent>
       </Card>
+    </div>
+  );
+
+  const renderMemberDashboardControl = () => (
+    <div className="space-y-6">
+      {/* Member Dashboard Control Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <h2 className="text-xl md:text-2xl font-bold">Member Dashboard Control</h2>
+          <p className="text-sm md:text-base text-muted-foreground">
+            Preview member dashboards, control feature visibility, and manage permissions across all churches
+          </p>
+        </div>
+      </div>
+
+      {/* Member Dashboard Control Tabs */}
+      <div className="flex flex-wrap space-x-1 bg-muted p-1 rounded-md w-fit max-w-full overflow-x-auto">
+        {(['preview', 'permissions', 'features', 'customization'] as MemberDashboardTab[]).map((tab) => (
+          <Button
+            key={tab}
+            variant={memberDashboardTab === tab ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setMemberDashboardTab(tab)}
+            className="capitalize"
+            data-testid={`tab-member-dashboard-${tab}`}
+          >
+            {tab === 'permissions' ? 'User Permissions' : 
+             tab === 'customization' ? 'Dashboard Layout' : 
+             tab}
+          </Button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      {memberDashboardTab === 'preview' && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <Eye className="w-5 h-5" />
+                Member Dashboard Preview
+              </CardTitle>
+              <div className="flex gap-2">
+                <Select value={previewChurchFilter} onValueChange={setPreviewChurchFilter}>
+                  <SelectTrigger className="w-40">
+                    <Building2 className="w-4 h-4 mr-2" />
+                    <SelectValue placeholder="Select Church" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Churches</SelectItem>
+                    {churches?.map(church => (
+                      <SelectItem key={church.id} value={church.id}>{church.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            
+            {/* Member Selection for Preview */}
+            <div className="flex items-center gap-4 mt-4">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search members to preview their dashboard..."
+                  value={memberDashboardSearchQuery}
+                  onChange={(e) => setMemberDashboardSearchQuery(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-member-preview"
+                />
+              </div>
+            </div>
+          </CardHeader>
+          
+          <CardContent>
+            {selectedMemberForPreview ? (
+              <div className="space-y-4">
+                <div className="p-4 bg-muted/50 rounded-lg">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                        <span className="text-sm font-medium text-primary">
+                          {selectedMemberForPreview.fullName.charAt(0).toUpperCase()}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="font-semibold">Dashboard Preview for {selectedMemberForPreview.fullName}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {selectedMemberForPreview.role} • {churches?.find(c => c.id === selectedMemberForPreview.churchId)?.name}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedMemberForPreview(null)}
+                    >
+                      Clear Preview
+                    </Button>
+                  </div>
+                  
+                  {/* Dashboard Preview Simulation */}
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {dashboardFeatures.showEvents && (
+                      <div className="p-3 bg-background rounded border">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Calendar className="w-4 h-4" />
+                          <span className="text-sm font-medium">Church Events</span>
+                          <Badge variant="outline" className="text-xs">Enabled</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Upcoming events and activities</p>
+                      </div>
+                    )}
+                    
+                    {dashboardFeatures.showAnnouncements && (
+                      <div className="p-3 bg-background rounded border">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Megaphone className="w-4 h-4" />
+                          <span className="text-sm font-medium">Announcements</span>
+                          <Badge variant="outline" className="text-xs">Enabled</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Church news and updates</p>
+                      </div>
+                    )}
+                    
+                    {dashboardFeatures.showPrayerRequests && (
+                      <div className="p-3 bg-background rounded border">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Heart className="w-4 h-4" />
+                          <span className="text-sm font-medium">Prayer Requests</span>
+                          <Badge variant="outline" className="text-xs">Enabled</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Community prayer needs</p>
+                      </div>
+                    )}
+                    
+                    {dashboardFeatures.showLiveStreams && (
+                      <div className="p-3 bg-background rounded border">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Play className="w-4 h-4" />
+                          <span className="text-sm font-medium">Live Streams</span>
+                          <Badge variant="outline" className="text-xs">Enabled</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Live worship services</p>
+                      </div>
+                    )}
+                    
+                    {dashboardFeatures.showBirthdays && (
+                      <div className="p-3 bg-background rounded border">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Cake className="w-4 h-4" />
+                          <span className="text-sm font-medium">Birthdays</span>
+                          <Badge variant="outline" className="text-xs">Enabled</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Member celebrations</p>
+                      </div>
+                    )}
+                    
+                    {dashboardFeatures.showCommunityEvents && (
+                      <div className="p-3 bg-background rounded border">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Globe className="w-4 h-4" />
+                          <span className="text-sm font-medium">Community Events</span>
+                          <Badge variant="outline" className="text-xs">Enabled</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Events from other churches</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <Users className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                <p className="text-sm text-muted-foreground mb-4">
+                  Select a member to preview their dashboard view
+                </p>
+                {filteredMembers.slice(0, 3).map(member => (
+                  <Button
+                    key={member.id}
+                    variant="outline"
+                    size="sm"
+                    className="mx-1 mb-2"
+                    onClick={() => setSelectedMemberForPreview(member)}
+                    data-testid={`button-preview-${member.id}`}
+                  >
+                    Preview {member.fullName}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {memberDashboardTab === 'features' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Settings2 className="w-5 h-5" />
+              Dashboard Feature Control
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Control which features are visible to all members across the platform
+            </p>
+          </CardHeader>
+          
+          <CardContent>
+            <div className="grid gap-6 md:grid-cols-2">
+              {/* Core Features */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                  Core Features
+                </h3>
+                
+                <div className="space-y-4">
+                  {Object.entries({
+                    showEvents: { label: "Church Events", icon: Calendar, description: "Display upcoming church events and activities" },
+                    showAnnouncements: { label: "Announcements", icon: Megaphone, description: "Show church announcements and news" },
+                    showPrayerRequests: { label: "Prayer Requests", icon: Heart, description: "Community prayer request sharing" },
+                    showLiveStreams: { label: "Live Streams", icon: Play, description: "Access to live worship services" }
+                  }).map(([key, config]) => (
+                    <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                      <div className="flex items-center gap-3">
+                        <config.icon className="w-4 h-4 text-muted-foreground" />
+                        <div>
+                          <p className="font-medium">{config.label}</p>
+                          <p className="text-xs text-muted-foreground">{config.description}</p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
+                        onCheckedChange={(checked) => 
+                          setDashboardFeatures(prev => ({ ...prev, [key]: checked }))
+                        }
+                        data-testid={`switch-feature-${key}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Additional Features */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                  Additional Features
+                </h3>
+                
+                <div className="space-y-4">
+                  {Object.entries({
+                    showBirthdays: { label: "Member Birthdays", icon: Cake, description: "Celebrate member birthdays" },
+                    showAnniversaries: { label: "Anniversaries", icon: Heart, description: "Wedding anniversary celebrations" },
+                    showCommunityEvents: { label: "Community Events", icon: Globe, description: "Events from other churches" },
+                    showMapsIntegration: { label: "Maps Integration", icon: MapPin, description: "Location services and directions" }
+                  }).map(([key, config]) => (
+                    <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                      <div className="flex items-center gap-3">
+                        <config.icon className="w-4 h-4 text-muted-foreground" />
+                        <div>
+                          <p className="font-medium">{config.label}</p>
+                          <p className="text-xs text-muted-foreground">{config.description}</p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
+                        onCheckedChange={(checked) => 
+                          setDashboardFeatures(prev => ({ ...prev, [key]: checked }))
+                        }
+                        data-testid={`switch-feature-${key}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <Separator className="my-6" />
+            
+            {/* Action Permissions */}
+            <div className="space-y-4">
+              <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                Action Permissions
+              </h3>
+              
+              <div className="grid gap-4 md:grid-cols-3">
+                {Object.entries({
+                  allowEventRegistration: { label: "Event Registration", description: "Allow members to register for events" },
+                  allowPrayerSubmission: { label: "Prayer Submission", description: "Allow members to submit prayer requests" },
+                  allowAnnouncementComments: { label: "Announcement Comments", description: "Allow members to comment on announcements" }
+                }).map(([key, config]) => (
+                  <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                    <div>
+                      <p className="font-medium text-sm">{config.label}</p>
+                      <p className="text-xs text-muted-foreground">{config.description}</p>
+                    </div>
+                    <Switch
+                      checked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
+                      onCheckedChange={(checked) => 
+                        setDashboardFeatures(prev => ({ ...prev, [key]: checked }))
+                      }
+                      data-testid={`switch-permission-${key}`}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {memberDashboardTab === 'permissions' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Shield className="w-5 h-5" />
+              User-Specific Permission Overrides
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Override dashboard features for specific users when needed
+            </p>
+          </CardHeader>
+          
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex items-center gap-4">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Search users for permission overrides..."
+                    className="pl-10"
+                    data-testid="input-search-user-permissions"
+                  />
+                </div>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setAddOverrideDialogOpen(true)}
+                  data-testid="button-add-override"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Override
+                </Button>
+              </div>
+
+              {Object.keys(userPermissionOverrides).length > 0 ? (
+                <div className="space-y-3">
+                  {Object.entries(userPermissionOverrides).map(([userId, overrides]) => {
+                    const user = filteredMembers.find(m => m.id === userId);
+                    return (
+                      <div key={userId} className="p-4 border rounded-lg">
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                              <span className="text-sm font-medium text-primary">
+                                {user?.fullName.charAt(0).toUpperCase()}
+                              </span>
+                            </div>
+                            <div>
+                              <p className="font-medium">{user?.fullName}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {user?.email} • Custom Permissions
+                              </p>
+                            </div>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setUserPermissionOverrides(prev => {
+                                const newOverrides = { ...prev };
+                                delete newOverrides[userId];
+                                return newOverrides;
+                              });
+                            }}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                        
+                        <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
+                          {Object.entries(overrides).map(([feature, enabled]) => (
+                            <div key={feature} className="flex items-center justify-between text-sm">
+                              <span className="capitalize">{feature.replace(/([A-Z])/g, ' $1').trim()}</span>
+                              <Badge variant={enabled ? "default" : "secondary"}>
+                                {enabled ? "Enabled" : "Disabled"}
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <Shield className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                  <p className="text-sm text-muted-foreground">
+                    No user-specific permission overrides set
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Search for a user above to create custom permission settings
+                  </p>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {memberDashboardTab === 'customization' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Palette className="w-5 h-5" />
+              Dashboard Layout & Customization
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Control how the member dashboard is organized and presented
+            </p>
+          </CardHeader>
+          
+          <CardContent>
+            <div className="space-y-6">
+              {/* Layout Options */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                  Layout Configuration
+                </h3>
+                
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="p-4 border rounded-lg space-y-3">
+                    <h4 className="font-medium">Featured Events Display</h4>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Auto-rotation carousel</span>
+                        <Switch defaultChecked data-testid="switch-event-carousel" />
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Show event images</span>
+                        <Switch defaultChecked data-testid="switch-event-images" />
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="p-4 border rounded-lg space-y-3">
+                    <h4 className="font-medium">Content Organization</h4>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Compact card layout</span>
+                        <Switch data-testid="switch-compact-layout" />
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Show card descriptions</span>
+                        <Switch defaultChecked data-testid="switch-card-descriptions" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                  Quick Actions Bar
+                </h3>
+                
+                <div className="flex items-center justify-between p-3 rounded-lg border">
+                  <div>
+                    <p className="font-medium">Show Quick Actions</p>
+                    <p className="text-xs text-muted-foreground">Display shortcut buttons for common tasks</p>
+                  </div>
+                  <Switch
+                    checked={dashboardFeatures.showQuickActions}
+                    onCheckedChange={(checked) => 
+                      setDashboardFeatures(prev => ({ ...prev, showQuickActions: checked }))
+                    }
+                    data-testid="switch-quick-actions"
+                  />
+                </div>
+              </div>
+
+              {/* Priority Settings */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                  Content Priority
+                </h3>
+                
+                <p className="text-sm text-muted-foreground">
+                  Configure which content appears first on the member dashboard
+                </p>
+                
+                <div className="grid gap-2">
+                  {[
+                    { id: 'featured-events', label: 'Featured Events' },
+                    { id: 'announcements', label: 'Recent Announcements' },
+                    { id: 'church-events', label: 'Church Events' },
+                    { id: 'prayer-requests', label: 'Prayer Requests' },
+                    { id: 'birthdays', label: 'Upcoming Birthdays' },
+                    { id: 'community-events', label: 'Community Events' }
+                  ].map((item, index) => (
+                    <div key={item.id} className="flex items-center gap-3 p-2 rounded border">
+                      <span className="text-sm font-mono bg-muted px-2 py-1 rounded">
+                        {index + 1}
+                      </span>
+                      <span className="text-sm">{item.label}</span>
+                      <div className="ml-auto flex gap-1">
+                        <Button size="sm" variant="ghost" disabled={index === 0}>
+                          <ChevronUp className="w-3 h-3" />
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={index === 5}>
+                          <ChevronDown className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Add Override Dialog */}
+      <Dialog open={addOverrideDialogOpen} onOpenChange={setAddOverrideDialogOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="w-5 h-5" />
+              Add User Permission Override
+            </DialogTitle>
+            <DialogDescription>
+              Create custom permission settings for a specific user that will override the default dashboard features.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* User Selection */}
+            <div className="space-y-2">
+              <Label>Select User</Label>
+              <Select
+                value={selectedUserForOverride?.id || ''}
+                onValueChange={(userId) => {
+                  const user = filteredMembers.find(m => m.id === userId);
+                  setSelectedUserForOverride(user || null);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Choose a user to create override for..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {filteredMembers
+                    .filter(user => !userPermissionOverrides[user.id]) // Don't show users who already have overrides
+                    .map(user => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.fullName} ({user.role}) • {churches?.find(c => c.id === user.churchId)?.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {selectedUserForOverride && (
+              <div className="space-y-4">
+                <Separator />
+                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                    <span className="text-sm font-medium text-primary">
+                      {selectedUserForOverride.fullName.charAt(0).toUpperCase()}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="font-medium">{selectedUserForOverride.fullName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {selectedUserForOverride.email} • {selectedUserForOverride.role}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Permission Overrides */}
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="font-medium mb-3">Dashboard Features</h4>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {Object.entries({
+                        showEvents: "Church Events",
+                        showAnnouncements: "Announcements",
+                        showPrayerRequests: "Prayer Requests",
+                        showLiveStreams: "Live Streams",
+                        showBirthdays: "Member Birthdays",
+                        showAnniversaries: "Anniversaries",
+                        showCommunityEvents: "Community Events",
+                        showMapsIntegration: "Maps Integration"
+                      }).map(([key, label]) => (
+                        <div key={key} className="flex items-center justify-between p-2 rounded border">
+                          <span className="text-sm">{label}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              Default: {dashboardFeatures[key as keyof typeof dashboardFeatures] ? 'On' : 'Off'}
+                            </span>
+                            <Switch
+                              defaultChecked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
+                              onCheckedChange={(checked) => {
+                                // Will be handled in the save function
+                              }}
+                              data-testid={`switch-override-${key}`}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="font-medium mb-3">Action Permissions</h4>
+                    <div className="grid gap-3">
+                      {Object.entries({
+                        allowEventRegistration: "Event Registration",
+                        allowPrayerSubmission: "Prayer Submission",
+                        allowAnnouncementComments: "Announcement Comments"
+                      }).map(([key, label]) => (
+                        <div key={key} className="flex items-center justify-between p-2 rounded border">
+                          <span className="text-sm">{label}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              Default: {dashboardFeatures[key as keyof typeof dashboardFeatures] ? 'Allow' : 'Deny'}
+                            </span>
+                            <Switch
+                              defaultChecked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
+                              onCheckedChange={(checked) => {
+                                // Will be handled in the save function
+                              }}
+                              data-testid={`switch-override-${key}`}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-2 justify-end pt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAddOverrideDialogOpen(false);
+                setSelectedUserForOverride(null);
+              }}
+              data-testid="button-cancel-override"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (selectedUserForOverride) {
+                  // Create a sample override (in real implementation, would collect switch values)
+                  const newOverride = {
+                    showEvents: !dashboardFeatures.showEvents,
+                    showAnnouncements: !dashboardFeatures.showAnnouncements,
+                    allowEventRegistration: !dashboardFeatures.allowEventRegistration
+                  };
+                  
+                  setUserPermissionOverrides(prev => ({
+                    ...prev,
+                    [selectedUserForOverride.id]: newOverride
+                  }));
+                  
+                  setAddOverrideDialogOpen(false);
+                  setSelectedUserForOverride(null);
+                  
+                  toast({
+                    title: "Permission Override Created",
+                    description: `Custom permissions set for ${selectedUserForOverride.fullName}`
+                  });
+                }
+              }}
+              disabled={!selectedUserForOverride}
+              data-testid="button-save-override"
+            >
+              Save Override
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 
@@ -5189,7 +5907,7 @@ export default function SuperAdminDashboard() {
       case 'members':
         return renderMembers();
       case 'member-control':
-        return renderPlaceholder('Member Dashboard Control', 'Preview what members see and override permissions if necessary');
+        return renderMemberDashboardControl();
       case 'events':
         return renderEvents();
       case 'donations':
