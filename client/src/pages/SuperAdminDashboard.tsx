@@ -2350,10 +2350,11 @@ export default function SuperAdminDashboard() {
                         </div>
                       </div>
                       <Switch
-                        checked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
+                        checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
                         onCheckedChange={(checked) => 
-                          setDashboardFeatures(prev => ({ ...prev, [key]: checked }))
+                          updateDashboardFeaturesMutation.mutate({ [key]: checked })
                         }
+                        disabled={updateDashboardFeaturesMutation.isPending}
                         data-testid={`switch-feature-${key}`}
                       />
                     </div>
@@ -2383,10 +2384,11 @@ export default function SuperAdminDashboard() {
                         </div>
                       </div>
                       <Switch
-                        checked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
+                        checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
                         onCheckedChange={(checked) => 
-                          setDashboardFeatures(prev => ({ ...prev, [key]: checked }))
+                          updateDashboardFeaturesMutation.mutate({ [key]: checked })
                         }
+                        disabled={updateDashboardFeaturesMutation.isPending}
                         data-testid={`switch-feature-${key}`}
                       />
                     </div>
