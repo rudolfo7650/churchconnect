@@ -416,6 +416,13 @@ export default function SuperAdminDashboard() {
           }
         }
 
+        // Ensure all form fields have proper default values (no null values)
+        Object.keys(formValues).forEach(key => {
+          if (formValues[key] === null) {
+            formValues[key] = '';
+          }
+        });
+
         platformSettingsForm.reset(formValues);
       } catch (error) {
         console.error('Error resetting platform settings form:', error);
@@ -4118,29 +4125,47 @@ export default function SuperAdminDashboard() {
   }, [isRealTimeEnabled, isConnected, isAuthenticated, analyticsDateRange, onMessage, toast]);
 
   // Analytics Data Queries
-  const { data: analyticsOverview, isLoading: overviewLoading } = useQuery({
+  const { data: analyticsOverview = {
+    totalChurches: 0,
+    totalUsers: 0,
+    totalEvents: 0,
+    totalDonations: 0,
+    totalRevenue: '0.00',
+    activeSubscriptions: 0,
+    totalTransactions: 0,
+    averageEventAttendance: 0
+  }, isLoading: overviewLoading } = useQuery({
     queryKey: ['/api/super-admin/analytics/overview'],
     staleTime: 5 * 60 * 1000 // 5 minutes
   });
 
-  const { data: churchAnalytics, isLoading: churchAnalyticsLoading } = useQuery({
+  const { data: churchAnalytics = [], isLoading: churchAnalyticsLoading } = useQuery({
     queryKey: ['/api/super-admin/analytics/churches'],
     staleTime: 5 * 60 * 1000
   });
 
-  const { data: revenueAnalytics, isLoading: revenueLoading } = useQuery({
+  const { data: revenueAnalytics = {
+    totalChurches: 0,
+    totalUsers: 0,
+    totalEvents: 0,
+    totalDonations: 0,
+    totalRevenue: '0.00',
+    activeSubscriptions: 0,
+    totalTransactions: 0,
+    averageEventAttendance: 0
+  }, isLoading: revenueLoading } = useQuery({
     queryKey: ['/api/super-admin/analytics/revenue', analyticsDateRange.startDate, analyticsDateRange.endDate],
     queryFn: () => fetch(`/api/super-admin/analytics/revenue?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`).then(res => res.json()),
     staleTime: 5 * 60 * 1000
   });
 
-  const { data: engagementAnalytics, isLoading: engagementLoading } = useQuery({
+  const { data: engagementAnalytics = [], isLoading: engagementLoading } = useQuery({
     queryKey: ['/api/super-admin/analytics/engagement', analyticsDateRange.startDate, analyticsDateRange.endDate],
     queryFn: () => fetch(`/api/super-admin/analytics/engagement?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`).then(res => res.json()),
     staleTime: 5 * 60 * 1000
   });
 
-  const { data: popularContent, isLoading: popularContentLoading } = useQuery({
+  const { data: popularContent = [], isLoading: popularContentLoading } = useQuery({
     queryKey: ['/api/super-admin/analytics/popular-content'],
     staleTime: 5 * 60 * 1000
   });

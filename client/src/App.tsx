@@ -18,6 +18,7 @@ import Login from "@/pages/Login";
 import Signup from "@/pages/Signup";
 import AdminDashboard from "@/pages/AdminDashboard";
 import SuperAdminDashboard from "@/pages/SuperAdminDashboard";
+import PaymentProviders from "@/pages/PaymentProviders";
 import Announcements from "@/pages/Announcements";
 import Prayers from "@/pages/Prayers";
 import SplashScreen from "@/components/SplashScreen";
@@ -82,7 +83,10 @@ function AuthenticatedRouter() {
         <Route path="/admin" component={AdminDashboard} />
       )}
       {user?.role === "superAdmin" && (
-        <Route path="/super-admin" component={SuperAdminDashboard} />
+        <>
+          <Route path="/super-admin" component={SuperAdminDashboard} />
+          <Route path="/payment-providers" component={PaymentProviders} />
+        </>
       )}
       <Route component={NotFound} />
     </Switch>
