@@ -136,6 +136,139 @@ app.use((req, res, next) => {
   next();
 });
 
+// MAINTENANCE MODE ENFORCEMENT MIDDLEWARE
+app.use(async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    // Import storage here to avoid circular dependency issues
+    const { storage } = await import('./storage');
+    
+    // Get platform settings to check maintenance status
+    const platformSettings = await storage.getPlatformSettings();
+    
+    if (!platformSettings.maintenanceEnabled) {
+      return next(); // Maintenance mode is not enabled, continue normally
+    }
+    
+    // Check if we're in maintenance window
+    const now = new Date();
+    const maintenanceStart = platformSettings.maintenanceStartTime;
+    const maintenanceEnd = platformSettings.maintenanceEndTime;
+    
+    const isInMaintenanceWindow = (!maintenanceStart || now >= new Date(maintenanceStart)) &&
+                                 (!maintenanceEnd || now <= new Date(maintenanceEnd));
+    
+    if (!isInMaintenanceWindow) {
+      return next(); // We're not in the maintenance window
+    }
+    
+    // Get client IP for whitelist checking
+    const clientIP = req.ip || req.connection.remoteAddress || '';
+    
+    // Check if IP is whitelisted
+    if (platformSettings.whitelistIps && platformSettings.whitelistIps.includes(clientIP)) {
+      return next(); // IP is whitelisted, allow access
+    }
+    
+    // Always allow access to auth endpoints for super admin authentication
+    if (req.path.startsWith('/api/auth/')) {
+      return next();
+    }
+    
+    // Always allow access to platform-settings endpoints for super admins
+    if (req.path.startsWith('/api/super-admin/platform-settings')) {
+      return next();
+    }
+    
+    // Check if user is super admin - if so, allow access
+    const userId = (req as any).session?.userId;
+    if (userId) {
+      const isSuperAdmin = await storage.isUserSuperAdmin(userId);
+      if (isSuperAdmin) {
+        return next(); // Super admin can access everything
+      }
+    }
+    
+    // Return maintenance response
+    const maintenanceMessage = platformSettings.maintenanceMessage || 
+      'The site is currently undergoing maintenance. Please check back later.';
+    
+    // For API requests, return JSON response
+    if (req.path.startsWith('/api/')) {
+      return res.status(503).json({
+        error: 'Service Unavailable',
+        message: maintenanceMessage,
+        retryAfter: maintenanceEnd ? Math.ceil((new Date(maintenanceEnd).getTime() - now.getTime()) / 1000) : undefined
+      });
+    }
+    
+    // For web requests, return HTML maintenance page
+    return res.status(503).send(`
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Site Maintenance</title>
+        <style>
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+          }
+          .container {
+            text-align: center;
+            padding: 2rem;
+            max-width: 600px;
+          }
+          .icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+          }
+          h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+            font-weight: 300;
+          }
+          p {
+            font-size: 1.2rem;
+            line-height: 1.6;
+            opacity: 0.9;
+          }
+          .retry-info {
+            margin-top: 2rem;
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-size: 1rem;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="icon">🔧</div>
+          <h1>Site Maintenance</h1>
+          <p>${maintenanceMessage}</p>
+          ${maintenanceEnd ? `
+            <div class="retry-info">
+              Estimated completion: ${new Date(maintenanceEnd).toLocaleString()}
+            </div>
+          ` : ''}
+        </div>
+      </body>
+      </html>
+    `);
+  } catch (error) {
+    console.error('Maintenance middleware error:', error);
+    // If there's an error checking maintenance status, continue normally
+    next();
+  }
+});
+
 // Static file serving for uploads with proper caching headers
 app.use('/uploads', express.static(path.resolve('server/uploads'), {
   setHeaders: (res, path, stat) => {

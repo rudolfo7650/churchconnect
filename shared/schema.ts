@@ -727,3 +727,78 @@ export const updateMilestoneSchema = z.object({
   category: z.enum(['birthday', 'anniversary', 'special', 'memorial']).optional(),
   userId: z.string().optional()
 });
+
+// Platform Settings table for super admin configuration
+export const platformSettings = pgTable("platform_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  
+  // Maintenance settings
+  maintenanceEnabled: boolean("maintenance_enabled").default(false),
+  maintenanceStartTime: timestamp("maintenance_start_time"),
+  maintenanceEndTime: timestamp("maintenance_end_time"),
+  maintenanceMessage: text("maintenance_message"),
+  whitelistIps: text("whitelist_ips").array(),
+  
+  // Platform configuration
+  currency: varchar("currency").default("USD"),
+  commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }).default("5.00"),
+  transactionFee: decimal("transaction_fee", { precision: 10, scale: 2 }).default("0.30"),
+  minDonationAmount: decimal("min_donation_amount", { precision: 10, scale: 2 }).default("1.00"),
+  platformName: text("platform_name").default("ChurchConnect"),
+  platformLogo: text("platform_logo"),
+  primaryColor: varchar("primary_color").default("#1f2937"),
+  secondaryColor: varchar("secondary_color").default("#4b5563"),
+  accentColor: varchar("accent_color").default("#3b82f6"),
+  font: varchar("font").default("Inter"),
+  timezone: varchar("timezone").default("America/New_York"),
+  platformDescription: text("platform_description"),
+  
+  // Email templates
+  welcomeEmailSubject: text("welcome_email_subject").default("Welcome to {{platform_name}}!"),
+  welcomeEmailBody: text("welcome_email_body").default("Dear {{user_name}},\n\nWelcome to {{platform_name}}! We're excited to have you join our community.\n\nBest regards,\n{{platform_name}} Team"),
+  resetEmailSubject: text("reset_email_subject").default("Reset Your Password - {{platform_name}}"),
+  resetEmailBody: text("reset_email_body").default("Dear {{user_name}},\n\nYou've requested to reset your password. Click the link below to create a new password:\n\n{{reset_link}}\n\nIf you didn't request this, please ignore this email."),
+  notificationEmailSubject: text("notification_email_subject").default("{{platform_name}} Notification"),
+  notificationEmailBody: text("notification_email_body").default("Dear {{user_name}},\n\nYou have a new notification from {{platform_name}}.\n\n{{notification_content}}\n\nBest regards,\n{{platform_name}} Team"),
+  
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Platform Settings schemas
+export const insertPlatformSettingsSchema = createInsertSchema(platformSettings).omit({
+  id: true,
+  updatedAt: true,
+}).extend({
+  // Add custom validation for dates
+  maintenanceStartTime: z.string().datetime().optional().or(z.literal("")),
+  maintenanceEndTime: z.string().datetime().optional().or(z.literal("")),
+  whitelistIps: z.array(z.string().ip()).optional(),
+  currency: z.string().min(3).max(3),
+  commissionRate: z.string().regex(/^\d+(\.\d{1,2})?$/, "Must be a valid decimal with up to 2 decimal places"),
+  transactionFee: z.string().regex(/^\d+(\.\d{1,2})?$/, "Must be a valid decimal with up to 2 decimal places"),
+  minDonationAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Must be a valid decimal with up to 2 decimal places"),
+  platformName: z.string().min(1).max(100),
+  primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color"),
+  secondaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color"),
+  accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color"),
+  timezone: z.string().min(1),
+  welcomeEmailSubject: z.string().min(1).max(200),
+  welcomeEmailBody: z.string().min(1),
+  resetEmailSubject: z.string().min(1).max(200),
+  resetEmailBody: z.string().min(1),
+  notificationEmailSubject: z.string().min(1).max(200),
+  notificationEmailBody: z.string().min(1),
+}).refine((data) => {
+  if (data.maintenanceStartTime && data.maintenanceEndTime) {
+    return new Date(data.maintenanceStartTime) < new Date(data.maintenanceEndTime);
+  }
+  return true;
+}, {
+  message: "Maintenance end time must be after start time",
+  path: ["maintenanceEndTime"],
+});
+
+export const selectPlatformSettingsSchema = createSelectSchema(platformSettings);
+
+export type PlatformSettings = typeof platformSettings.$inferSelect;
+export type InsertPlatformSettings = z.infer<typeof insertPlatformSettingsSchema>;

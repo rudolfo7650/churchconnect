@@ -77,15 +77,18 @@ import type {
   InsertSubscriptionPlan,
   InsertChurchSubscription,
   PaymentProvider,
-  InsertPaymentProvider
+  InsertPaymentProvider,
+  PlatformSettings,
+  InsertPlatformSettings
 } from "@shared/schema";
-import { insertChurchSchema, insertPaymentProviderSchema } from "@shared/schema";
+import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
 type EventTab = 'all' | 'active' | 'inactive' | 'featured';
 type FinancialTab = 'donations' | 'transactions' | 'analytics';
 type SubscriptionTab = 'plans' | 'subscriptions' | 'analytics';
+type PlatformSettingsTab = 'maintenance' | 'configuration' | 'email-templates';
 
 export default function SuperAdminDashboard() {
   const { toast } = useToast();
@@ -93,6 +96,7 @@ export default function SuperAdminDashboard() {
   const [churchTab, setChurchTab] = useState<ChurchTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [systemToolsTab, setSystemToolsTab] = useState<'maintenance' | 'announcements' | 'logs' | 'settings' | 'monitoring' | 'moderation' | 'backup' | 'features'>('maintenance');
+  const [platformSettingsTab, setPlatformSettingsTab] = useState<PlatformSettingsTab>('maintenance');
   const [addChurchDialogOpen, setAddChurchDialogOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   
@@ -2912,6 +2916,805 @@ export default function SuperAdminDashboard() {
     </div>
   );
 
+  // Platform Settings Panel with comprehensive configuration controls
+  const renderPlatformSettings = () => {
+    const platformSettingsTabs = [
+      { id: 'maintenance', label: 'Site Maintenance', icon: AlertTriangle },
+      { id: 'configuration', label: 'Platform Configuration', icon: Settings2 },
+      { id: 'email-templates', label: 'Email Templates', icon: FileText }
+    ];
+
+    // Query to load platform settings
+    const { data: settings, isLoading: settingsLoading, error: settingsError } = useQuery<PlatformSettings>({
+      queryKey: ['/api/super-admin/platform-settings'],
+      enabled: true,
+    });
+
+    // Form for platform settings
+    const form = useForm<InsertPlatformSettings>({
+      resolver: zodResolver(insertPlatformSettingsSchema),
+      defaultValues: {
+        maintenanceEnabled: false,
+        maintenanceStartTime: '',
+        maintenanceEndTime: '',
+        maintenanceMessage: '',
+        whitelistIps: [],
+        currency: 'USD',
+        commissionRate: '5.00',
+        transactionFee: '0.30',
+        minDonationAmount: '1.00',
+        platformName: 'ChurchConnect',
+        platformLogo: '',
+        primaryColor: '#1f2937',
+        secondaryColor: '#4b5563',
+        accentColor: '#3b82f6',
+        font: 'Inter',
+        timezone: 'America/New_York',
+        platformDescription: '',
+        welcomeEmailSubject: 'Welcome to {{platform_name}}!',
+        welcomeEmailBody: 'Dear {{user_name}},\n\nWelcome to {{platform_name}}! We\'re excited to have you join our community.\n\nBest regards,\n{{platform_name}} Team',
+        resetEmailSubject: 'Reset Your Password - {{platform_name}}',
+        resetEmailBody: 'Dear {{user_name}},\n\nYou\'ve requested to reset your password. Click the link below to create a new password:\n\n{{reset_link}}\n\nIf you didn\'t request this, please ignore this email.',
+        notificationEmailSubject: '{{platform_name}} Notification',
+        notificationEmailBody: 'Dear {{user_name}},\n\nYou have a new notification from {{platform_name}}.\n\n{{notification_content}}\n\nBest regards,\n{{platform_name}} Team'
+      }
+    });
+
+    // Update form when settings are loaded
+    useEffect(() => {
+      if (settings) {
+        // Convert dates to datetime-local format
+        const formValues = {
+          ...settings,
+          maintenanceStartTime: settings.maintenanceStartTime 
+            ? new Date(settings.maintenanceStartTime).toISOString().slice(0, 16)
+            : '',
+          maintenanceEndTime: settings.maintenanceEndTime 
+            ? new Date(settings.maintenanceEndTime).toISOString().slice(0, 16)
+            : '',
+          whitelistIps: settings.whitelistIps || []
+        };
+        form.reset(formValues);
+      }
+    }, [settings, form]);
+
+    // Mutation to update platform settings
+    const updateSettingsMutation = useMutation({
+      mutationFn: async (data: Partial<InsertPlatformSettings>) => {
+        // Convert datetime-local strings back to ISO format and process arrays
+        const processedData = {
+          ...data,
+          maintenanceStartTime: data.maintenanceStartTime ? new Date(data.maintenanceStartTime).toISOString() : undefined,
+          maintenanceEndTime: data.maintenanceEndTime ? new Date(data.maintenanceEndTime).toISOString() : undefined,
+          whitelistIps: typeof data.whitelistIps === 'string' 
+            ? data.whitelistIps.split('\n').filter(ip => ip.trim())
+            : data.whitelistIps
+        };
+        return apiRequest('PATCH', '/api/super-admin/platform-settings', processedData);
+      },
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['/api/super-admin/platform-settings'] });
+        toast({
+          title: "Success",
+          description: "Platform settings updated successfully!"
+        });
+      },
+      onError: (error: any) => {
+        toast({
+          title: "Error",
+          description: error.message || "Failed to update platform settings",
+          variant: "destructive"
+        });
+      }
+    });
+
+    const onSubmit = (data: InsertPlatformSettings) => {
+      updateSettingsMutation.mutate(data);
+    };
+
+    if (settingsLoading) {
+      return (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-2xl font-bold">Platform Settings</h2>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled>
+                <Download className="w-4 h-4 mr-2" />
+                Export Settings
+              </Button>
+              <Button variant="outline" size="sm" disabled>
+                Import Settings
+              </Button>
+            </div>
+          </div>
+          <div className="grid gap-4">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-64 w-full" />
+          </div>
+        </div>
+      );
+    }
+
+    if (settingsError) {
+      return (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-2xl font-bold">Platform Settings</h2>
+          </div>
+          <Card>
+            <CardContent className="pt-6">
+              <div className="text-center">
+                <AlertTriangle className="w-12 h-12 mx-auto text-destructive mb-4" />
+                <h3 className="text-lg font-semibold mb-2">Failed to Load Platform Settings</h3>
+                <p className="text-muted-foreground mb-4">
+                  There was an error loading the platform settings. Please try again.
+                </p>
+                <Button onClick={() => queryClient.invalidateQueries({ queryKey: ['/api/super-admin/platform-settings'] })} data-testid="button-retry-platform-settings">
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Retry
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      );
+    }
+
+    const renderPlatformSettingsContent = () => {
+      switch (platformSettingsTab) {
+        case 'maintenance':
+          return (
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)}>
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5" />
+                      Site Maintenance Settings
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <FormField
+                      control={form.control}
+                      name="maintenanceEnabled"
+                      render={({ field }) => (
+                        <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                          <div className="space-y-0.5">
+                            <FormLabel className="text-base font-semibold">
+                              Enable Maintenance Mode
+                            </FormLabel>
+                            <FormDescription>
+                              Show maintenance message to all users except whitelisted IPs
+                            </FormDescription>
+                          </div>
+                          <FormControl>
+                            <Switch
+                              checked={field.value}
+                              onCheckedChange={field.onChange}
+                              data-testid="switch-platform-maintenance-mode"
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="maintenanceStartTime"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Scheduled Maintenance Start</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="datetime-local"
+                                {...field}
+                                data-testid="input-platform-maintenance-start"
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="maintenanceEndTime"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Scheduled Maintenance End</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="datetime-local"
+                                {...field}
+                                data-testid="input-platform-maintenance-end"
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                    
+                    <FormField
+                      control={form.control}
+                      name="maintenanceMessage"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Custom Maintenance Message</FormLabel>
+                          <FormControl>
+                            <Textarea 
+                              placeholder="We are currently performing scheduled maintenance. We'll be back online shortly. Thank you for your patience."
+                              className="min-h-[100px]"
+                              {...field}
+                              data-testid="textarea-platform-maintenance-message"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    
+                    <FormField
+                      control={form.control}
+                      name="whitelistIps"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Whitelisted IPs for Admin Access</FormLabel>
+                          <FormControl>
+                            <Textarea 
+                              placeholder="Enter IP addresses (one per line)&#10;192.168.1.1&#10;10.0.0.1&#10;203.0.113.0/24"
+                              className="min-h-[120px]"
+                              value={Array.isArray(field.value) ? field.value.join('\n') : field.value}
+                              onChange={(e) => field.onChange(e.target.value.split('\n').filter(ip => ip.trim()))}
+                              data-testid="textarea-platform-whitelist-ips"
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            These IPs will have full access during maintenance mode
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    
+                    <div className="flex gap-2">
+                      <Button 
+                        type="submit" 
+                        disabled={updateSettingsMutation.isPending}
+                        data-testid="button-save-platform-maintenance"
+                      >
+                        {updateSettingsMutation.isPending ? "Saving..." : "Save Maintenance Settings"}
+                      </Button>
+                      <Button variant="outline" type="button" data-testid="button-test-maintenance">
+                        Test Maintenance Page
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </form>
+            </Form>
+          );
+
+        case 'configuration':
+          return (
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)}>
+                <div className="space-y-6">
+                  {/* Currency & Commission Settings */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <DollarSign className="w-5 h-5" />
+                        Currency & Commission Settings
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <FormField
+                          control={form.control}
+                          name="currency"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Default Currency</FormLabel>
+                              <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl>
+                                  <SelectTrigger data-testid="select-default-currency">
+                                    <SelectValue placeholder="Select default currency" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="USD">USD - US Dollar</SelectItem>
+                                  <SelectItem value="EUR">EUR - Euro</SelectItem>
+                                  <SelectItem value="GBP">GBP - British Pound</SelectItem>
+                                  <SelectItem value="CAD">CAD - Canadian Dollar</SelectItem>
+                                  <SelectItem value="AUD">AUD - Australian Dollar</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={form.control}
+                          name="commissionRate"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Platform Commission Rate (%)</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="number" 
+                                  placeholder="5.0" 
+                                  step="0.1" 
+                                  min="0" 
+                                  max="50"
+                                  {...field}
+                                  data-testid="input-commission-rate" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <FormField
+                          control={form.control}
+                          name="transactionFee"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Transaction Fee ($)</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="number" 
+                                  placeholder="0.30" 
+                                  step="0.01" 
+                                  min="0"
+                                  {...field}
+                                  data-testid="input-transaction-fee" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={form.control}
+                          name="minDonationAmount"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Minimum Donation Amount</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="number" 
+                                  placeholder="1.00" 
+                                  step="0.01" 
+                                  min="0.01"
+                                  {...field}
+                                  data-testid="input-min-donation" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Branding Settings */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Palette className="w-5 h-5" />
+                        Global Branding
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <FormField
+                          control={form.control}
+                          name="platformName"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Platform Name</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  placeholder="ChurchConnect" 
+                                  {...field}
+                                  data-testid="input-platform-name" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={form.control}
+                          name="platformLogo"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Platform Logo URL</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  placeholder="https://example.com/logo.png" 
+                                  {...field}
+                                  data-testid="input-platform-logo" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <FormField
+                          control={form.control}
+                          name="primaryColor"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Primary Color</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="color" 
+                                  {...field}
+                                  data-testid="input-primary-color" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={form.control}
+                          name="secondaryColor"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Secondary Color</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="color" 
+                                  {...field}
+                                  data-testid="input-secondary-color" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={form.control}
+                          name="accentColor"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Accent Color</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="color" 
+                                  {...field}
+                                  data-testid="input-accent-color" 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                      
+                      <FormField
+                        control={form.control}
+                        name="platformDescription"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Platform Description</FormLabel>
+                            <FormControl>
+                              <Textarea 
+                                placeholder="Connect with your community through our comprehensive church management platform."
+                                {...field}
+                                data-testid="textarea-platform-description"
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </CardContent>
+                  </Card>
+
+                  {/* Timezone Settings */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Clock className="w-5 h-5" />
+                        Timezone Settings
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <FormField
+                        control={form.control}
+                        name="timezone"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Default Timezone</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                              <FormControl>
+                                <SelectTrigger data-testid="select-default-timezone">
+                                  <SelectValue placeholder="Select timezone" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="America/New_York">Eastern Time (ET)</SelectItem>
+                                <SelectItem value="America/Chicago">Central Time (CT)</SelectItem>
+                                <SelectItem value="America/Denver">Mountain Time (MT)</SelectItem>
+                                <SelectItem value="America/Los_Angeles">Pacific Time (PT)</SelectItem>
+                                <SelectItem value="UTC">UTC</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </CardContent>
+                  </Card>
+                  
+                  <div className="flex gap-2">
+                    <Button 
+                      type="submit" 
+                      disabled={updateSettingsMutation.isPending}
+                      data-testid="button-save-platform-config"
+                    >
+                      {updateSettingsMutation.isPending ? "Saving..." : "Save Configuration"}
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      type="button" 
+                      onClick={() => form.reset()}
+                      data-testid="button-reset-config"
+                    >
+                      Reset to Current
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </Form>
+          );
+
+        case 'email-templates':
+          return (
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)}>
+                <div className="space-y-6">
+                  {/* Welcome Email Template */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <FileText className="w-5 h-5" />
+                        Welcome Email Template
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <FormField
+                        control={form.control}
+                        name="welcomeEmailSubject"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Subject Line</FormLabel>
+                            <FormControl>
+                              <Input 
+                                placeholder="Welcome to ChurchConnect!" 
+                                {...field}
+                                data-testid="input-welcome-subject" 
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <FormField
+                        control={form.control}
+                        name="welcomeEmailBody"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Email Body</FormLabel>
+                            <FormControl>
+                              <Textarea 
+                                placeholder="Dear {{user_name}},&#10;&#10;Welcome to ChurchConnect! We're excited to have you join our community...&#10;&#10;{{platform_name}} Team"
+                                className="min-h-[200px]"
+                                {...field}
+                                data-testid="textarea-welcome-body"
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </CardContent>
+                  </Card>
+
+                  {/* Password Reset Email Template */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <FileText className="w-5 h-5" />
+                        Password Reset Email Template
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <FormField
+                        control={form.control}
+                        name="resetEmailSubject"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Subject Line</FormLabel>
+                            <FormControl>
+                              <Input 
+                                placeholder="Reset Your Password - ChurchConnect" 
+                                {...field}
+                                data-testid="input-reset-subject" 
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <FormField
+                        control={form.control}
+                        name="resetEmailBody"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Email Body</FormLabel>
+                            <FormControl>
+                              <Textarea 
+                                placeholder="Dear {{user_name}},&#10;&#10;You've requested to reset your password. Click the link below to create a new password:&#10;&#10;{{reset_link}}&#10;&#10;If you didn't request this, please ignore this email."
+                                className="min-h-[200px]"
+                                {...field}
+                                data-testid="textarea-reset-body"
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </CardContent>
+                  </Card>
+
+                  {/* Notification Email Template */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Bell className="w-5 h-5" />
+                        Notification Email Template
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <FormField
+                        control={form.control}
+                        name="notificationEmailSubject"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Subject Line</FormLabel>
+                            <FormControl>
+                              <Input 
+                                placeholder="{{notification_type}} - ChurchConnect" 
+                                {...field}
+                                data-testid="input-notification-subject" 
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <FormField
+                        control={form.control}
+                        name="notificationEmailBody"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Email Body</FormLabel>
+                            <FormControl>
+                              <Textarea 
+                                placeholder="Dear {{user_name}},&#10;&#10;{{notification_message}}&#10;&#10;Visit your dashboard: {{dashboard_link}}&#10;&#10;Best regards,&#10;{{platform_name}} Team"
+                                className="min-h-[200px]"
+                                {...field}
+                                data-testid="textarea-notification-body"
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </CardContent>
+                  </Card>
+
+                  <div className="bg-muted p-4 rounded-lg">
+                    <h4 className="font-semibold mb-2">Available Variables:</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+                      <span><code>{'{{user_name}}'}</code> - User's full name</span>
+                      <span><code>{'{{platform_name}}'}</code> - Platform name</span>
+                      <span><code>{'{{church_name}}'}</code> - Church name</span>
+                      <span><code>{'{{reset_link}}'}</code> - Password reset link</span>
+                      <span><code>{'{{dashboard_link}}'}</code> - Dashboard URL</span>
+                      <span><code>{'{{notification_message}}'}</code> - Notification content</span>
+                    </div>
+                  </div>
+                  
+                  <div className="flex gap-2">
+                    <Button 
+                      type="submit" 
+                      disabled={updateSettingsMutation.isPending}
+                      data-testid="button-save-email-templates"
+                    >
+                      {updateSettingsMutation.isPending ? "Saving..." : "Save Email Templates"}
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </Form>
+          );
+
+        default:
+          return (
+            <Card>
+              <CardContent>
+                <p>Unknown platform settings section.</p>
+              </CardContent>
+            </Card>
+          );
+      }
+    };
+
+    return (
+      <div className="space-y-6">
+        {/* Platform Settings Header */}
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold">Platform Settings</h2>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" data-testid="button-export-settings">
+              <Download className="w-4 h-4 mr-2" />
+              Export Settings
+            </Button>
+            <Button variant="outline" size="sm" data-testid="button-import-settings">
+              Import Settings
+            </Button>
+          </div>
+        </div>
+
+        {/* Platform Settings Tabs */}
+        <div className="flex space-x-1 rounded-md bg-muted p-1">
+          {platformSettingsTabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setPlatformSettingsTab(tab.id as PlatformSettingsTab)}
+                className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-sm transition-colors ${
+                  platformSettingsTab === tab.id
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                data-testid={`tab-platform-${tab.id}`}
+              >
+                <Icon className="w-4 h-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Platform Settings Content */}
+        {renderPlatformSettingsContent()}
+      </div>
+    );
+  };
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
@@ -2935,7 +3738,7 @@ export default function SuperAdminDashboard() {
       case 'payments':
         return renderPayments();
       case 'platform-settings':
-        return renderPlaceholder('Platform Settings', 'Commission %, currency, global branding, email templates');
+        return renderPlatformSettings();
       case 'announcements':
         return renderPlaceholder('Announcements', 'Send global platform announcements to all users or specific churches');
       case 'reports':

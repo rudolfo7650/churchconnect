@@ -1701,6 +1701,42 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Platform Settings management routes (Super Admin only)
+  
+  // GET /api/super-admin/platform-settings - Get platform settings
+  app.get('/api/super-admin/platform-settings', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const settings = await storage.getPlatformSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error('Get platform settings error:', error);
+      res.status(500).json({ message: 'Failed to get platform settings' });
+    }
+  });
+
+  // PATCH /api/super-admin/platform-settings - Update platform settings
+  app.patch('/api/super-admin/platform-settings', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { insertPlatformSettingsSchema } = await import('@shared/schema');
+      
+      // Allow partial updates by making all fields optional
+      const partialSchema = insertPlatformSettingsSchema.partial();
+      const validatedData = partialSchema.parse(req.body);
+
+      const updatedSettings = await storage.updatePlatformSettings(validatedData);
+      res.json(updatedSettings);
+    } catch (error: any) {
+      console.error('Update platform settings error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ 
+          message: 'Invalid platform settings data', 
+          errors: error.errors 
+        });
+      }
+      res.status(500).json({ message: 'Failed to update platform settings' });
+    }
+  });
+
   // Payment provider management routes (Super Admin only)
   
   // GET /api/super-admin/payment-providers - Get all payment providers

@@ -66,7 +66,10 @@ import {
   type AccessLog,
   type InsertAccessLog,
   type UserFavorite,
-  type InsertUserFavorite
+  type InsertUserFavorite,
+  platformSettings,
+  type PlatformSettings,
+  type InsertPlatformSettings
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, or, count, sql } from "drizzle-orm";
@@ -226,6 +229,10 @@ export interface IStorage {
   logAdminAccess(log: InsertAccessLog): Promise<AccessLog>;
   getAccessLogs(adminUserId?: string, churchId?: string): Promise<AccessLog[]>;
   canAccessChurch(adminUserId: string, targetChurchId: string): Promise<boolean>;
+
+  // Platform Settings operations
+  getPlatformSettings(): Promise<PlatformSettings>;
+  updatePlatformSettings(settings: Partial<InsertPlatformSettings>): Promise<PlatformSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1474,6 +1481,38 @@ export class DatabaseStorage implements IStorage {
     }
     
     return false;
+  }
+
+  // Platform Settings operations
+  async getPlatformSettings(): Promise<PlatformSettings> {
+    const [settings] = await db.select().from(platformSettings).limit(1);
+    
+    if (!settings) {
+      // Create default settings if none exist
+      const [defaultSettings] = await db
+        .insert(platformSettings)
+        .values({})
+        .returning();
+      return defaultSettings;
+    }
+    
+    return settings;
+  }
+
+  async updatePlatformSettings(settingsUpdate: Partial<InsertPlatformSettings>): Promise<PlatformSettings> {
+    // First ensure settings exist
+    const currentSettings = await this.getPlatformSettings();
+    
+    const [updatedSettings] = await db
+      .update(platformSettings)
+      .set({
+        ...settingsUpdate,
+        updatedAt: new Date(),
+      })
+      .where(eq(platformSettings.id, currentSettings.id))
+      .returning();
+    
+    return updatedSettings;
   }
 }
 
