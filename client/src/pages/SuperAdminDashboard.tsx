@@ -1623,7 +1623,7 @@ export default function SuperAdminDashboard() {
               Add Church
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-md">
+          <DialogContent className="max-w-md sm:max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Add New Church</DialogTitle>
               <DialogDescription>Create a new church organization in the system</DialogDescription>
