@@ -6,6 +6,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { BottomNavigation } from "@/components/BottomNavigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserProfile } from "@/components/UserProfile";
+import { CartButton } from "@/components/CartButton";
+import { NotificationBell } from "@/components/NotificationBell";
 import { useState, useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
@@ -106,11 +108,13 @@ function AppContent() {
   // Show layout with bottom navigation for authenticated users
   return (
     <div className="min-h-screen bg-background">
-      <header className="flex items-center justify-between p-2 border-b bg-gray-100 dark:bg-neutral-900 sticky top-0 z-40">
+      <header className="flex items-center justify-between p-2 border-b bg-gradient-to-r from-purple-600 to-blue-600 sticky top-0 z-40">
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-semibold text-foreground">Church Connect</h1>
+          <h1 className="text-lg font-semibold text-white">Church Connect</h1>
         </div>
         <div className="flex items-center gap-2">
+          {user?.role === "member" && <CartButton />}
+          <NotificationBell />
           <ThemeToggle />
           <UserProfile />
         </div>

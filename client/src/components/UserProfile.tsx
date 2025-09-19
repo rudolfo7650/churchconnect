@@ -77,6 +77,7 @@ export function UserProfile() {
           variant="ghost" 
           size="icon"
           data-testid="button-user-profile"
+          className="text-white"
         >
           <Avatar className="h-6 w-6">
             <AvatarImage src="" alt={user.fullName} />
