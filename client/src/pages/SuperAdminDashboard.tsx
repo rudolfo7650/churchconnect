@@ -3231,7 +3231,46 @@ export default function SuperAdminDashboard() {
                       >
                         {updatePlatformSettingsMutation.isPending ? "Saving..." : "Save Maintenance Settings"}
                       </Button>
-                      <Button variant="outline" type="button" data-testid="button-test-maintenance">
+                      <Button 
+                        variant="outline" 
+                        type="button" 
+                        onClick={() => {
+                          const maintenanceMessage = platformSettingsForm.getValues('maintenanceMessage') || 'We are currently performing scheduled maintenance. We\'ll be back online shortly. Thank you for your patience.';
+                          const newWindow = window.open('', '_blank');
+                          if (newWindow) {
+                            // Create safe HTML structure to prevent XSS
+                            newWindow.document.write(`
+                              <!DOCTYPE html>
+                              <html>
+                                <head>
+                                  <title>Site Maintenance</title>
+                                  <style>
+                                    body { font-family: Arial, sans-serif; text-align: center; padding: 50px; background-color: #f5f5f5; }
+                                    .container { max-width: 600px; margin: 0 auto; background: white; padding: 40px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+                                    h1 { color: #333; margin-bottom: 20px; }
+                                    p { color: #666; line-height: 1.6; margin-bottom: 30px; white-space: pre-wrap; }
+                                    .icon { font-size: 48px; margin-bottom: 20px; }
+                                  </style>
+                                </head>
+                                <body>
+                                  <div class="container">
+                                    <div class="icon">⚙️</div>
+                                    <h1>Site Under Maintenance</h1>
+                                    <p id="maintenance-message"></p>
+                                    <small style="color: #999;">This is a preview of your maintenance page</small>
+                                  </div>
+                                </body>
+                              </html>
+                            `);
+                            // Safely set the message content to prevent XSS
+                            const messageElement = newWindow.document.getElementById('maintenance-message');
+                            if (messageElement) {
+                              messageElement.textContent = maintenanceMessage;
+                            }
+                            newWindow.document.close();
+                          }
+                        }}
+                        data-testid="button-test-maintenance">
                         Test Maintenance Page
                       </Button>
                     </div>
@@ -3452,6 +3491,37 @@ export default function SuperAdminDashboard() {
                             </FormItem>
                           )}
                         />
+                      </div>
+
+                      {/* Color Preview */}
+                      <div className="bg-muted p-4 rounded-lg">
+                        <h4 className="font-semibold mb-3">Color Preview</h4>
+                        <div 
+                          className="p-4 rounded-lg text-center"
+                          style={{
+                            backgroundColor: platformSettingsForm.watch('primaryColor') || '#1f2937',
+                            color: 'white'
+                          }}
+                        >
+                          <h5 className="font-semibold mb-2">Primary Color Preview</h5>
+                          <div 
+                            className="inline-block px-3 py-1 rounded text-sm"
+                            style={{
+                              backgroundColor: platformSettingsForm.watch('secondaryColor') || '#4b5563'
+                            }}
+                          >
+                            Secondary
+                          </div>
+                          <span className="mx-2">•</span>
+                          <div 
+                            className="inline-block px-3 py-1 rounded text-sm text-white"
+                            style={{
+                              backgroundColor: platformSettingsForm.watch('accentColor') || '#3b82f6'
+                            }}
+                          >
+                            Accent
+                          </div>
+                        </div>
                       </div>
                       
                       <FormField
@@ -3724,11 +3794,84 @@ export default function SuperAdminDashboard() {
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-bold">Platform Settings</h2>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" data-testid="button-export-settings">
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => {
+                if (platformSettings) {
+                  const exportData = {
+                    platformSettings,
+                    exportedAt: new Date().toISOString(),
+                    version: "1.0.0"
+                  };
+                  
+                  const blob = new Blob([JSON.stringify(exportData, null, 2)], {
+                    type: 'application/json'
+                  });
+                  
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = `platform-settings-${new Date().toISOString().split('T')[0]}.json`;
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  URL.revokeObjectURL(url);
+                  
+                  toast({
+                    title: "Settings Exported",
+                    description: "Platform settings have been downloaded successfully."
+                  });
+                }
+              }}
+              data-testid="button-export-settings">
               <Download className="w-4 h-4 mr-2" />
               Export Settings
             </Button>
-            <Button variant="outline" size="sm" data-testid="button-import-settings">
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.json';
+                input.onchange = (e) => {
+                  const file = (e.target as HTMLInputElement).files?.[0];
+                  if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                      try {
+                        const importData = JSON.parse(event.target?.result as string);
+                        
+                        if (importData.platformSettings) {
+                          // Update form with imported data
+                          Object.keys(importData.platformSettings).forEach(key => {
+                            if (key !== 'id' && key !== 'updatedAt') {
+                              platformSettingsForm.setValue(key as any, importData.platformSettings[key]);
+                            }
+                          });
+                          
+                          toast({
+                            title: "Settings Imported",
+                            description: "Platform settings have been loaded. Click save to apply changes."
+                          });
+                        } else {
+                          throw new Error('Invalid settings file format');
+                        }
+                      } catch (error) {
+                        toast({
+                          title: "Import Failed",
+                          description: "Invalid settings file format. Please select a valid exported settings file.",
+                          variant: "destructive"
+                        });
+                      }
+                    };
+                    reader.readAsText(file);
+                  }
+                };
+                input.click();
+              }}
+              data-testid="button-import-settings">
               Import Settings
             </Button>
           </div>
