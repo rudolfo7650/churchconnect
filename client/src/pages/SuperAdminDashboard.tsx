@@ -77,7 +77,8 @@ import {
   Cake,
   MapPin,
   ChevronUp,
-  ChevronDown
+  ChevronDown,
+  Loader2
 } from "lucide-react";
 import type { 
   User, 
@@ -1887,13 +1888,37 @@ export default function SuperAdminDashboard() {
                         </td>
                         <td className="p-2">
                           <div className="flex justify-end gap-2">
-                            <Button size="sm" variant="ghost" data-testid={`button-view-church-${church.id}`}>
+                            <Button 
+                              size="sm" 
+                              variant="ghost" 
+                              onClick={() => toast({
+                                title: "Church Details",
+                                description: `Viewing details for ${church.name}`
+                              })}
+                              data-testid={`button-view-church-${church.id}`}
+                            >
                               <Eye className="w-4 h-4" />
                             </Button>
-                            <Button size="sm" variant="ghost" data-testid={`button-manage-church-${church.id}`}>
+                            <Button 
+                              size="sm" 
+                              variant="ghost"
+                              onClick={() => toast({
+                                title: "Church Management", 
+                                description: `Opening management panel for ${church.name}`
+                              })}
+                              data-testid={`button-manage-church-${church.id}`}
+                            >
                               <Edit className="w-4 h-4" />
                             </Button>
-                            <Button size="sm" variant="ghost">
+                            <Button 
+                              size="sm" 
+                              variant="ghost"
+                              onClick={() => toast({
+                                title: "More Actions",
+                                description: `Additional options for ${church.name}`
+                              })}
+                              data-testid={`button-more-church-${church.id}`}
+                            >
                               <MoreHorizontal className="w-4 h-4" />
                             </Button>
                           </div>
@@ -2419,8 +2444,9 @@ export default function SuperAdminDashboard() {
                     <Switch
                       checked={dashboardFeatures[key as keyof typeof dashboardFeatures] as boolean}
                       onCheckedChange={(checked) => 
-                        setDashboardFeatures(prev => ({ ...prev, [key]: checked }))
+                        updateDashboardFeaturesMutation.mutate({ [key]: checked })
                       }
+                      disabled={updateDashboardFeaturesMutation.isPending}
                       data-testid={`switch-permission-${key}`}
                     />
                   </div>
@@ -2470,7 +2496,7 @@ export default function SuperAdminDashboard() {
                   {userPermissionOverrides.map((override) => {
                     const user = filteredMembers.find(m => m.id === override.userId);
                     return (
-                      <div key={userId} className="p-4 border rounded-lg">
+                      <div key={override.userId} className="p-4 border rounded-lg">
                         <div className="flex items-center justify-between mb-3">
                           <div className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
@@ -2489,19 +2515,16 @@ export default function SuperAdminDashboard() {
                             variant="ghost"
                             size="sm"
                             onClick={() => {
-                              setUserPermissionOverrides(prev => {
-                                const newOverrides = { ...prev };
-                                delete newOverrides[userId];
-                                return newOverrides;
-                              });
+                              deletePermissionOverrideMutation.mutate(override.userId);
                             }}
+                            disabled={deletePermissionOverrideMutation.isPending}
                           >
                             <Trash2 className="w-4 h-4" />
                           </Button>
                         </div>
                         
                         <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
-                          {Object.entries(overrides).map(([feature, enabled]) => (
+                          {Object.entries(override).filter(([key]) => key !== 'userId' && key !== 'id').map(([feature, enabled]) => (
                             <div key={feature} className="flex items-center justify-between text-sm">
                               <span className="capitalize">{feature.replace(/([A-Z])/g, ' $1').trim()}</span>
                               <Badge variant={enabled ? "default" : "secondary"}>
@@ -2595,8 +2618,9 @@ export default function SuperAdminDashboard() {
                   <Switch
                     checked={dashboardFeatures.showQuickActions}
                     onCheckedChange={(checked) => 
-                      setDashboardFeatures(prev => ({ ...prev, showQuickActions: checked }))
+                      updateDashboardFeaturesMutation.mutate({ showQuickActions: checked })
                     }
+                    disabled={updateDashboardFeaturesMutation.isPending}
                     data-testid="switch-quick-actions"
                   />
                 </div>
@@ -2777,26 +2801,19 @@ export default function SuperAdminDashboard() {
             </Button>
             <Button
               onClick={() => {
-                if (selectedUserForOverride) {
+                if (selectedUserForOverride && dashboardFeatures) {
                   // Create a sample override (in real implementation, would collect switch values)
                   const newOverride = {
+                    userId: selectedUserForOverride.id,
                     showEvents: !dashboardFeatures.showEvents,
                     showAnnouncements: !dashboardFeatures.showAnnouncements,
                     allowEventRegistration: !dashboardFeatures.allowEventRegistration
                   };
                   
-                  setUserPermissionOverrides(prev => ({
-                    ...prev,
-                    [selectedUserForOverride.id]: newOverride
-                  }));
+                  createPermissionOverrideMutation.mutate(newOverride);
                   
                   setAddOverrideDialogOpen(false);
                   setSelectedUserForOverride(null);
-                  
-                  toast({
-                    title: "Permission Override Created",
-                    description: `Custom permissions set for ${selectedUserForOverride.fullName}`
-                  });
                 }
               }}
               disabled={!selectedUserForOverride}
