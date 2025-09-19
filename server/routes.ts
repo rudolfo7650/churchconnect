@@ -1869,6 +1869,65 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Church-specific analytics routes (Church Admin)
+  app.get('/api/analytics/church', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const analytics = await storage.getChurchSpecificAnalytics(req.churchId);
+      res.json(analytics);
+    } catch (error) {
+      console.error('Error fetching church analytics:', error);
+      res.status(500).json({ message: 'Failed to fetch analytics' });
+    }
+  });
+
+  app.get('/api/analytics/church/timeline', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const days = parseInt(req.query.days as string) || 30;
+      const timeline = await storage.getChurchActivityTimeline(req.churchId, days);
+      res.json(timeline);
+    } catch (error) {
+      console.error('Error fetching church timeline:', error);
+      res.status(500).json({ message: 'Failed to fetch timeline' });
+    }
+  });
+
+  app.get('/api/analytics/church/growth', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const months = parseInt(req.query.months as string) || 6;
+      const growth = await storage.getChurchMemberGrowth(req.churchId, months);
+      res.json(growth);
+    } catch (error) {
+      console.error('Error fetching church growth:', error);
+      res.status(500).json({ message: 'Failed to fetch growth data' });
+    }
+  });
+
+  app.get('/api/analytics/church/events', requireAuth, async (req: any, res) => {
+    try {
+      if (req.userRole !== 'churchAdmin' && req.userRole !== 'superAdmin') {
+        return res.status(403).json({ message: 'Access denied. Church admin role required.' });
+      }
+
+      const eventAnalytics = await storage.getChurchEventAnalytics(req.churchId);
+      res.json(eventAnalytics);
+    } catch (error) {
+      console.error('Error fetching church event analytics:', error);
+      res.status(500).json({ message: 'Failed to fetch event analytics' });
+    }
+  });
+
   // Analytics routes (Super Admin only)
 
   // GET /api/super-admin/analytics/overview - Get platform overview analytics

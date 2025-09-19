@@ -99,6 +99,27 @@ export default function AdminDashboard() {
     select: (data) => data || []
   });
 
+  // Church analytics queries
+  const { data: churchAnalytics = {}, isLoading: analyticsLoading } = useQuery<any>({
+    queryKey: ['/api/analytics/church'],
+    select: (data) => data || {}
+  });
+
+  const { data: activityTimeline = [], isLoading: timelineLoading } = useQuery<any[]>({
+    queryKey: ['/api/analytics/church/timeline'],
+    select: (data) => data || []
+  });
+
+  const { data: memberGrowth = [], isLoading: growthLoading } = useQuery<any[]>({
+    queryKey: ['/api/analytics/church/growth'],
+    select: (data) => data || []
+  });
+
+  const { data: eventAnalytics = [], isLoading: eventAnalyticsLoading } = useQuery<any[]>({
+    queryKey: ['/api/analytics/church/events'],
+    select: (data) => data || []
+  });
+
   // Church analytics and statistics
   const stats = [
     { 
@@ -699,6 +720,264 @@ export default function AdminDashboard() {
     </div>
   );
 
+  // Analytics Tab Content
+  const AnalyticsTab = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold font-display">Church Analytics & Insights</h2>
+          <p className="text-sm text-muted-foreground">Analyze your church's growth and engagement metrics</p>
+        </div>
+        <Button 
+          variant="outline" 
+          onClick={() => {
+            queryClient.invalidateQueries({ queryKey: ['/api/analytics/church'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/timeline'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/growth'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/analytics/church/events'] });
+            toast({
+              title: "Analytics Refreshed",
+              description: "Church analytics data has been updated successfully.",
+            });
+          }}
+          data-testid="button-refresh-analytics"
+        >
+          <RefreshCw className="w-4 h-4 mr-2" />
+          Refresh Data
+        </Button>
+      </div>
+
+      {/* Analytics Overview Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {analyticsLoading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <Card key={i}>
+              <CardContent className="p-6">
+                <div className="animate-pulse">
+                  <div className="h-4 bg-muted rounded mb-2" />
+                  <div className="h-8 bg-muted rounded mb-2" />
+                  <div className="h-3 bg-muted rounded w-20" />
+                </div>
+              </CardContent>
+            </Card>
+          ))
+        ) : (
+          [
+            { 
+              label: "Total Members", 
+              value: churchAnalytics.totalMembers || 0, 
+              change: `+${churchAnalytics.recentMembersThisMonth || 0} this month`,
+              icon: Users,
+              color: "text-blue-600",
+              bgColor: "bg-blue-50"
+            },
+            { 
+              label: "Total Events", 
+              value: churchAnalytics.totalEvents || 0, 
+              change: `${churchAnalytics.upcomingEvents || 0} upcoming`,
+              icon: Calendar,
+              color: "text-green-600",
+              bgColor: "bg-green-50"
+            },
+            { 
+              label: "Prayer Requests", 
+              value: churchAnalytics.totalPrayerRequests || 0, 
+              change: "Community support",
+              icon: Heart,
+              color: "text-purple-600",
+              bgColor: "bg-purple-50"
+            },
+            { 
+              label: "Total Donations", 
+              value: `$${parseFloat(churchAnalytics.totalDonationAmount || '0').toLocaleString()}`,
+              change: `${churchAnalytics.totalDonations || 0} contributions`,
+              icon: DollarSign,
+              color: "text-orange-600",
+              bgColor: "bg-orange-50"
+            }
+          ].map((stat, index) => (
+            <Card key={index} className="hover-elevate">
+              <CardContent className="p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-muted-foreground">{stat.label}</p>
+                    <p className="text-2xl font-bold">{stat.value}</p>
+                  </div>
+                  <div className={`p-3 rounded-lg ${stat.bgColor}`}>
+                    <stat.icon className={`h-6 w-6 ${stat.color}`} />
+                  </div>
+                </div>
+                <div className="flex items-center pt-2">
+                  <Badge variant="secondary" className="text-xs">
+                    {stat.change}
+                  </Badge>
+                </div>
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Recent Activity Timeline */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="w-5 h-5" />
+              Recent Activity (Last 30 Days)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {timelineLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="animate-pulse">
+                    <div className="h-4 bg-muted rounded mb-2" />
+                    <div className="h-3 bg-muted rounded w-24" />
+                  </div>
+                ))}
+              </div>
+            ) : activityTimeline.length === 0 ? (
+              <div className="text-center py-8">
+                <Activity className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-sm text-muted-foreground">No recent activity data available</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {activityTimeline.slice(0, 8).map((activity: any, index: number) => (
+                  <div key={index} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
+                    <div className="flex items-center gap-3">
+                      <div className={`p-2 rounded-lg ${
+                        activity.type === 'events' ? 'bg-blue-50' :
+                        activity.type === 'announcements' ? 'bg-green-50' : 'bg-purple-50'
+                      }`}>
+                        {activity.type === 'events' ? (
+                          <Calendar className={`w-4 h-4 ${activity.type === 'events' ? 'text-blue-600' : ''}`} />
+                        ) : activity.type === 'announcements' ? (
+                          <Bell className="w-4 h-4 text-green-600" />
+                        ) : (
+                          <Users className="w-4 h-4 text-purple-600" />
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">
+                          {activity.count} {activity.type}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{activity.date}</p>
+                      </div>
+                    </div>
+                    <Badge variant="outline" className="text-xs">
+                      {activity.type}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Popular Events Analytics */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="w-5 h-5" />
+              Most Popular Events
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {eventAnalyticsLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="animate-pulse">
+                    <div className="h-4 bg-muted rounded mb-2" />
+                    <div className="h-3 bg-muted rounded w-24" />
+                  </div>
+                ))}
+              </div>
+            ) : eventAnalytics.length === 0 ? (
+              <div className="text-center py-8">
+                <Calendar className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-sm text-muted-foreground">No event data available yet</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {eventAnalytics.slice(0, 5).map((event: any, index: number) => (
+                  <div key={event.eventId} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium">{event.eventTitle}</p>
+                        {event.isFeatured && (
+                          <Star className="w-3 h-3 text-yellow-500 fill-current" />
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+                        <span>{new Date(event.eventDate).toLocaleDateString()}</span>
+                        <span>•</span>
+                        <Badge variant="outline" className="text-xs">
+                          {event.category}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold">{event.registrations}</p>
+                      <p className="text-xs text-muted-foreground">registrations</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Member Growth Analytics */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <TrendingUp className="w-5 h-5" />
+            Member Growth (Last 6 Months)
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {growthLoading ? (
+            <div className="h-64 flex items-center justify-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+          ) : memberGrowth.length === 0 ? (
+            <div className="text-center py-8">
+              <Users className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+              <p className="text-sm text-muted-foreground">No growth data available yet</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="text-sm text-muted-foreground mb-4">
+                Monthly member registration trends for your church
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {memberGrowth.slice(-3).map((month: any, index: number) => (
+                  <div key={month.month} className="p-4 rounded-lg bg-muted/50">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-lg font-bold">{month.newMembers}</p>
+                        <p className="text-sm text-muted-foreground">New Members</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-medium">{month.month}</p>
+                        <Badge variant="secondary" className="text-xs">
+                          {month.total} total
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+
   // Live Streams Tab Content
   const LiveStreamsTab = () => (
     <div className="space-y-6">
@@ -721,10 +1000,14 @@ export default function AdminDashboard() {
 
         {/* Tabs Navigation */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-5" data-testid="tabs-admin-navigation">
+          <TabsList className="grid w-full grid-cols-6" data-testid="tabs-admin-navigation">
             <TabsTrigger value="overview" className="flex items-center gap-2" data-testid="tab-overview">
               <Home className="w-4 h-4" />
               Overview
+            </TabsTrigger>
+            <TabsTrigger value="analytics" className="flex items-center gap-2" data-testid="tab-analytics">
+              <BarChart3 className="w-4 h-4" />
+              Analytics
             </TabsTrigger>
             <TabsTrigger value="events" className="flex items-center gap-2" data-testid="tab-events">
               <Calendar className="w-4 h-4" />
@@ -746,6 +1029,10 @@ export default function AdminDashboard() {
 
           <TabsContent value="overview" className="space-y-6">
             <OverviewTab />
+          </TabsContent>
+
+          <TabsContent value="analytics" className="space-y-6">
+            <AnalyticsTab />
           </TabsContent>
 
           <TabsContent value="events" className="space-y-6">

@@ -214,6 +214,12 @@ export interface IStorage {
   getUserEngagementAnalytics(startDate: string, endDate: string): Promise<UserEngagementAnalytics[]>;
   getPopularContent(): Promise<PopularContent[]>;
 
+  // Church-specific analytics (Church Admin)
+  getChurchSpecificAnalytics(churchId: string): Promise<any>;
+  getChurchActivityTimeline(churchId: string, days?: number): Promise<any[]>;
+  getChurchMemberGrowth(churchId: string, months?: number): Promise<any[]>;
+  getChurchEventAnalytics(churchId: string): Promise<any[]>;
+
   // Birthday & Anniversary Management
   getMilestonesByChurch(churchId: string): Promise<Milestone[]>;
   createMilestone(milestone: InsertMilestone): Promise<Milestone>;
@@ -1180,6 +1186,148 @@ export class DatabaseStorage implements IStorage {
       totalTransactions: transactionCount.count,
       averageEventAttendance: Math.round(avgAttendanceResult?.avg || 0)
     };
+  }
+
+  // Church-specific analytics (Church Admin)
+  async getChurchSpecificAnalytics(churchId: string): Promise<any> {
+    // Get church-specific event statistics
+    const [churchEventCount] = await db.select({ count: count() }).from(events)
+      .where(eq(events.churchId, churchId));
+
+    const [churchMemberCount] = await db.select({ count: count() }).from(users)
+      .where(and(eq(users.churchId, churchId), eq(users.isActive, true)));
+
+    const [churchAnnouncementCount] = await db.select({ count: count() }).from(announcements)
+      .where(eq(announcements.churchId, churchId));
+
+    const [churchPrayerRequestCount] = await db.select({ count: count() }).from(prayerRequests)
+      .where(eq(prayerRequests.churchId, churchId));
+
+    const [churchDonationCount] = await db.select({ count: count() }).from(donations)
+      .where(eq(donations.churchId, churchId));
+
+    // Get church donation total
+    const [churchDonationTotal] = await db.select({ 
+      total: sql<string>`COALESCE(SUM(${donations.amount}), 0)::text`
+    }).from(donations).where(eq(donations.churchId, churchId));
+
+    // Get recent registrations (last 30 days)
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    
+    const [recentMembersCount] = await db.select({ count: count() }).from(users)
+      .where(and(
+        eq(users.churchId, churchId),
+        gte(users.createdAt, thirtyDaysAgo)
+      ));
+
+    // Get upcoming events count
+    const today = new Date();
+    const [upcomingEventsCount] = await db.select({ count: count() }).from(events)
+      .where(and(
+        eq(events.churchId, churchId),
+        gte(events.date, today),
+        eq(events.isActive, true)
+      ));
+
+    return {
+      totalEvents: churchEventCount.count,
+      totalMembers: churchMemberCount.count,
+      totalAnnouncements: churchAnnouncementCount.count,
+      totalPrayerRequests: churchPrayerRequestCount.count,
+      totalDonations: churchDonationCount.count,
+      totalDonationAmount: churchDonationTotal?.total || '0',
+      recentMembersThisMonth: recentMembersCount.count,
+      upcomingEvents: upcomingEventsCount.count
+    };
+  }
+
+  // Church activity over time
+  async getChurchActivityTimeline(churchId: string, days: number = 30): Promise<any[]> {
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - days);
+
+    // Get daily event counts
+    const dailyEvents = await db.select({
+      date: sql<string>`DATE(${events.createdAt})`,
+      count: count(),
+      type: sql<string>`'events'`
+    }).from(events)
+      .where(and(
+        eq(events.churchId, churchId),
+        gte(events.createdAt, startDate)
+      ))
+      .groupBy(sql`DATE(${events.createdAt})`)
+      .orderBy(sql`DATE(${events.createdAt})`);
+
+    // Get daily announcement counts
+    const dailyAnnouncements = await db.select({
+      date: sql<string>`DATE(${announcements.createdAt})`,
+      count: count(),
+      type: sql<string>`'announcements'`
+    }).from(announcements)
+      .where(and(
+        eq(announcements.churchId, churchId),
+        gte(announcements.createdAt, startDate)
+      ))
+      .groupBy(sql`DATE(${announcements.createdAt})`)
+      .orderBy(sql`DATE(${announcements.createdAt})`);
+
+    // Get daily member registrations
+    const dailyMembers = await db.select({
+      date: sql<string>`DATE(${users.createdAt})`,
+      count: count(),
+      type: sql<string>`'members'`
+    }).from(users)
+      .where(and(
+        eq(users.churchId, churchId),
+        gte(users.createdAt, startDate)
+      ))
+      .groupBy(sql`DATE(${users.createdAt})`)
+      .orderBy(sql`DATE(${users.createdAt})`);
+
+    // Combine all activities
+    return [...dailyEvents, ...dailyAnnouncements, ...dailyMembers];
+  }
+
+  // Church member growth analytics
+  async getChurchMemberGrowth(churchId: string, months: number = 6): Promise<any[]> {
+    const startDate = new Date();
+    startDate.setMonth(startDate.getMonth() - months);
+
+    const monthlyGrowth = await db.select({
+      month: sql<string>`TO_CHAR(${users.createdAt}, 'YYYY-MM')`,
+      newMembers: count(),
+      total: sql<number>`COUNT(*) OVER (ORDER BY TO_CHAR(${users.createdAt}, 'YYYY-MM') ROWS UNBOUNDED PRECEDING)`
+    }).from(users)
+      .where(and(
+        eq(users.churchId, churchId),
+        gte(users.createdAt, startDate),
+        eq(users.isActive, true)
+      ))
+      .groupBy(sql`TO_CHAR(${users.createdAt}, 'YYYY-MM')`)
+      .orderBy(sql`TO_CHAR(${users.createdAt}, 'YYYY-MM')`);
+
+    return monthlyGrowth;
+  }
+
+  // Church event popularity analytics
+  async getChurchEventAnalytics(churchId: string): Promise<any[]> {
+    const eventAnalytics = await db.select({
+      eventId: events.id,
+      eventTitle: events.title,
+      eventDate: events.date,
+      category: events.category,
+      registrations: sql<number>`COUNT(${eventRegistrations.id})`,
+      isFeatured: events.isFeatured
+    }).from(events)
+      .leftJoin(eventRegistrations, eq(events.id, eventRegistrations.eventId))
+      .where(eq(events.churchId, churchId))
+      .groupBy(events.id, events.title, events.date, events.category, events.isFeatured)
+      .orderBy(desc(sql`COUNT(${eventRegistrations.id})`))
+      .limit(10);
+
+    return eventAnalytics;
   }
 
   async getGlobalAnalytics(): Promise<any> {
