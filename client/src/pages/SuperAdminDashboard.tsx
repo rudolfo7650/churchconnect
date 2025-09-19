@@ -3103,7 +3103,7 @@ export default function SuperAdminDashboard() {
                     
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="maintenanceStartTime"
                         render={({ field }) => (
                           <FormItem>
@@ -3120,7 +3120,7 @@ export default function SuperAdminDashboard() {
                         )}
                       />
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="maintenanceEndTime"
                         render={({ field }) => (
                           <FormItem>
@@ -3158,7 +3158,7 @@ export default function SuperAdminDashboard() {
                     />
                     
                     <FormField
-                      control={form.control}
+                      control={platformSettingsForm.control}
                       name="whitelistIps"
                       render={({ field }) => (
                         <FormItem>
@@ -3200,8 +3200,8 @@ export default function SuperAdminDashboard() {
 
         case 'configuration':
           return (
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)}>
+            <Form {...platformSettingsForm}>
+              <form onSubmit={platformSettingsForm.handleSubmit(onSubmit)}>
                 <div className="space-y-6">
                   {/* Currency & Commission Settings */}
                   <Card>
@@ -3214,7 +3214,7 @@ export default function SuperAdminDashboard() {
                     <CardContent className="space-y-6">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="currency"
                           render={({ field }) => (
                             <FormItem>
@@ -3239,7 +3239,7 @@ export default function SuperAdminDashboard() {
                         />
                         
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="commissionRate"
                           render={({ field }) => (
                             <FormItem>
@@ -3263,7 +3263,7 @@ export default function SuperAdminDashboard() {
                       
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="transactionFee"
                           render={({ field }) => (
                             <FormItem>
@@ -3284,7 +3284,7 @@ export default function SuperAdminDashboard() {
                         />
                         
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="minDonationAmount"
                           render={({ field }) => (
                             <FormItem>
@@ -3318,7 +3318,7 @@ export default function SuperAdminDashboard() {
                     <CardContent className="space-y-6">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="platformName"
                           render={({ field }) => (
                             <FormItem>
@@ -3336,7 +3336,7 @@ export default function SuperAdminDashboard() {
                         />
                         
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="platformLogo"
                           render={({ field }) => (
                             <FormItem>
@@ -3356,7 +3356,7 @@ export default function SuperAdminDashboard() {
                       
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="primaryColor"
                           render={({ field }) => (
                             <FormItem>
@@ -3374,7 +3374,7 @@ export default function SuperAdminDashboard() {
                         />
                         
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="secondaryColor"
                           render={({ field }) => (
                             <FormItem>
@@ -3392,7 +3392,7 @@ export default function SuperAdminDashboard() {
                         />
                         
                         <FormField
-                          control={form.control}
+                          control={platformSettingsForm.control}
                           name="accentColor"
                           render={({ field }) => (
                             <FormItem>
@@ -3411,7 +3411,7 @@ export default function SuperAdminDashboard() {
                       </div>
                       
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="platformDescription"
                         render={({ field }) => (
                           <FormItem>
@@ -3440,7 +3440,7 @@ export default function SuperAdminDashboard() {
                     </CardHeader>
                     <CardContent className="space-y-6">
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="timezone"
                         render={({ field }) => (
                           <FormItem>
@@ -3477,7 +3477,7 @@ export default function SuperAdminDashboard() {
                     <Button 
                       variant="outline" 
                       type="button" 
-                      onClick={() => form.reset()}
+                      onClick={() => platformSettingsForm.reset()}
                       data-testid="button-reset-config"
                     >
                       Reset to Current
@@ -3490,8 +3490,8 @@ export default function SuperAdminDashboard() {
 
         case 'email-templates':
           return (
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)}>
+            <Form {...platformSettingsForm}>
+              <form onSubmit={platformSettingsForm.handleSubmit(onSubmit)}>
                 <div className="space-y-6">
                   {/* Welcome Email Template */}
                   <Card>
@@ -3503,7 +3503,7 @@ export default function SuperAdminDashboard() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="welcomeEmailSubject"
                         render={({ field }) => (
                           <FormItem>
@@ -3521,7 +3521,7 @@ export default function SuperAdminDashboard() {
                       />
                       
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="welcomeEmailBody"
                         render={({ field }) => (
                           <FormItem>
@@ -3551,7 +3551,7 @@ export default function SuperAdminDashboard() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="resetEmailSubject"
                         render={({ field }) => (
                           <FormItem>
@@ -3569,7 +3569,7 @@ export default function SuperAdminDashboard() {
                       />
                       
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="resetEmailBody"
                         render={({ field }) => (
                           <FormItem>
@@ -3599,7 +3599,7 @@ export default function SuperAdminDashboard() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="notificationEmailSubject"
                         render={({ field }) => (
                           <FormItem>
@@ -3617,7 +3617,7 @@ export default function SuperAdminDashboard() {
                       />
                       
                       <FormField
-                        control={form.control}
+                        control={platformSettingsForm.control}
                         name="notificationEmailBody"
                         render={({ field }) => (
                           <FormItem>
