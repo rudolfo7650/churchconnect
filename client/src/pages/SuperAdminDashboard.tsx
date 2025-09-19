@@ -2,11 +2,11 @@ import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -75,13 +75,12 @@ import type {
   SubscriptionPlan,
   ChurchSubscription,
   InsertSubscriptionPlan,
-  InsertChurchSubscription,
   PaymentProvider,
   InsertPaymentProvider,
   PlatformSettings,
   InsertPlatformSettings
 } from "@shared/schema";
-import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema } from "@shared/schema";
+import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema, insertSubscriptionPlanSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
@@ -131,6 +130,9 @@ export default function SuperAdminDashboard() {
   const [editProviderDialogOpen, setEditProviderDialogOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<PaymentProvider | null>(null);
   
+  // Plan management state
+  const [addPlanDialogOpen, setAddPlanDialogOpen] = useState(false);
+  
   // Notification management state
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState<Array<{
@@ -146,6 +148,44 @@ export default function SuperAdminDashboard() {
   const { data: platformSettings, isLoading: platformSettingsLoading, error: platformSettingsError } = useQuery<PlatformSettings>({
     queryKey: ['/api/super-admin/platform-settings'],
     enabled: true,
+  });
+
+  // Add Plan form and mutation
+  const addPlanForm = useForm<InsertSubscriptionPlan>({
+    resolver: zodResolver(insertSubscriptionPlanSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      price: '0.00',
+      currency: 'USD',
+      billingInterval: 'monthly',
+      maxMembers: undefined,
+      maxEvents: undefined,
+      maxStorage: undefined,
+      isActive: true,
+    }
+  });
+
+  const createPlanMutation = useMutation({
+    mutationFn: async (data: InsertSubscriptionPlan) => {
+      return apiRequest('POST', '/api/super-admin/subscription-plans', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/subscription-plans'] });
+      toast({
+        title: "Success",
+        description: "Subscription plan created successfully!"
+      });
+      setAddPlanDialogOpen(false);
+      addPlanForm.reset();
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create subscription plan",
+        variant: "destructive"
+      });
+    }
   });
 
   const platformSettingsForm = useForm<InsertPlatformSettings>({
@@ -2736,7 +2776,10 @@ export default function SuperAdminDashboard() {
                   <SelectItem value="inactive">Inactive</SelectItem>
                 </SelectContent>
               </Select>
-              <Button data-testid="button-add-plan">
+              <Button 
+                onClick={() => setAddPlanDialogOpen(true)}
+                data-testid="button-add-plan"
+              >
                 <Plus className="mr-2 h-4 w-4" />
                 Add Plan
               </Button>
@@ -4729,6 +4772,74 @@ export default function SuperAdminDashboard() {
           </main>
         </SidebarInset>
       </div>
+
+      {/* Add Plan Dialog */}
+      <Dialog open={addPlanDialogOpen} onOpenChange={setAddPlanDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Subscription Plan</DialogTitle>
+          </DialogHeader>
+          <Form {...addPlanForm}>
+            <form onSubmit={addPlanForm.handleSubmit((data) => createPlanMutation.mutate(data))} className="space-y-4">
+              <FormField
+                control={addPlanForm.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Plan Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Basic Plan" {...field} data-testid="input-plan-name" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={addPlanForm.control}
+                name="price"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Price</FormLabel>
+                    <FormControl>
+                      <Input type="number" step="0.01" placeholder="9.99" {...field} data-testid="input-plan-price" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={addPlanForm.control}
+                name="billingInterval"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Billing Interval</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-billing-interval">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="monthly">Monthly</SelectItem>
+                        <SelectItem value="yearly">Yearly</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="flex gap-2 pt-4">
+                <Button type="submit" disabled={createPlanMutation.isPending} data-testid="button-create-plan">
+                  {createPlanMutation.isPending ? "Creating..." : "Create Plan"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setAddPlanDialogOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </SidebarProvider>
   );
 }
