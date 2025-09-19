@@ -77,10 +77,9 @@ function AuthenticatedRouter() {
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
-  // Check if homepage should be hidden for admins
+  // Check if homepage should be hidden for church admins only
   const shouldHideHomepage = 
-    (user?.role === "churchAdmin" && platformSettings?.hideHomepageForChurchAdmins) ||
-    (user?.role === "superAdmin" && platformSettings?.hideHomepageForSuperAdmins);
+    (user?.role === "churchAdmin" && platformSettings?.hideHomepageForChurchAdmins);
 
   return (
     <Switch>
@@ -99,12 +98,9 @@ function AuthenticatedRouter() {
           <Route path="/payment-providers" component={PaymentProviders} />
         </>
       )}
-      {/* Redirect admins to their dashboard if homepage is hidden */}
+      {/* Redirect church admins to their dashboard if homepage is hidden */}
       {shouldHideHomepage && user?.role === "churchAdmin" && (
         <Route path="/" component={() => { window.location.href = '/admin'; return null; }} />
-      )}
-      {shouldHideHomepage && user?.role === "superAdmin" && (
-        <Route path="/" component={() => { window.location.href = '/super-admin'; return null; }} />
       )}
       <Route component={NotFound} />
     </Switch>
