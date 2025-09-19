@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +21,7 @@ import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Cart
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useWebSocket } from "@/hooks/useWebSocket";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { SuperAdminSidebar, type ActiveTab } from "@/components/SuperAdminSidebar";
@@ -3920,6 +3924,58 @@ export default function SuperAdminDashboard() {
     startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     endDate: new Date().toISOString().split('T')[0]
   });
+  const [isRealTimeEnabled, setIsRealTimeEnabled] = useState(false);
+
+  // Real-time Analytics WebSocket
+  const { isConnected, isAuthenticated, onMessage } = useWebSocket(
+    user?.id,
+    user?.role,
+    user?.churchId
+  );
+
+  // Real-time analytics updates
+  useEffect(() => {
+    if (!isRealTimeEnabled || !isConnected || !isAuthenticated) return;
+
+    const handleAnalyticsUpdate = (message: any) => {
+      // Handle real-time analytics events
+      if (message.type === 'analytics_update') {
+        // Refresh specific analytics data based on the update type
+        switch (message.updateType) {
+          case 'donation':
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/overview'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/revenue'] });
+            break;
+          case 'user_registration':
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/overview'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/engagement'] });
+            break;
+          case 'event_registration':
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/overview'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/engagement'] });
+            break;
+          case 'church_activity':
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/churches'] });
+            break;
+          case 'transaction':
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/overview'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics/revenue'] });
+            break;
+          default:
+            // General update - refresh all analytics
+            queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] });
+        }
+        
+        toast({
+          title: "Analytics Updated",
+          description: "Live data refreshed automatically",
+          duration: 2000
+        });
+      }
+    };
+
+    onMessage(handleAnalyticsUpdate);
+  }, [isRealTimeEnabled, isConnected, isAuthenticated, analyticsDateRange, onMessage, toast]);
 
   // Analytics Data Queries
   const { data: analyticsOverview, isLoading: overviewLoading } = useQuery({
@@ -3933,12 +3989,14 @@ export default function SuperAdminDashboard() {
   });
 
   const { data: revenueAnalytics, isLoading: revenueLoading } = useQuery({
-    queryKey: [`/api/super-admin/analytics/revenue?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`],
+    queryKey: ['/api/super-admin/analytics/revenue', analyticsDateRange.startDate, analyticsDateRange.endDate],
+    queryFn: () => fetch(`/api/super-admin/analytics/revenue?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`).then(res => res.json()),
     staleTime: 5 * 60 * 1000
   });
 
   const { data: engagementAnalytics, isLoading: engagementLoading } = useQuery({
-    queryKey: [`/api/super-admin/analytics/engagement?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`],
+    queryKey: ['/api/super-admin/analytics/engagement', analyticsDateRange.startDate, analyticsDateRange.endDate],
+    queryFn: () => fetch(`/api/super-admin/analytics/engagement?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`).then(res => res.json()),
     staleTime: 5 * 60 * 1000
   });
 
@@ -4044,6 +4102,98 @@ export default function SuperAdminDashboard() {
     exportToCSV(data, 'engagement_analytics', Object.keys(data[0]));
   };
 
+  // PDF Export Functions
+  const exportToPDF = (data: any[], filename: string, title: string, headers: string[]) => {
+    if (!data || data.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "No data available for the selected criteria",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.text(title, 14, 22);
+    doc.setFontSize(10);
+    doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 30);
+
+    const tableData = data.map(row => headers.map(header => row[header] || ''));
+
+    autoTable(doc, {
+      head: [headers],
+      body: tableData,
+      startY: 35,
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [66, 139, 202] }
+    });
+
+    doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
+
+    toast({
+      title: "Export Successful",
+      description: `${data.length} records exported to ${filename}.pdf`
+    });
+  };
+
+  const exportOverviewPDF = () => {
+    if (!analyticsOverview) return;
+    const data = [{
+      'Total Churches': analyticsOverview.totalChurches,
+      'Total Users': analyticsOverview.totalUsers,
+      'Total Events': analyticsOverview.totalEvents,
+      'Total Donations': analyticsOverview.totalDonations,
+      'Total Revenue': `$${parseFloat(analyticsOverview.totalRevenue).toLocaleString()}`,
+      'Active Subscriptions': analyticsOverview.activeSubscriptions,
+      'Total Transactions': analyticsOverview.totalTransactions,
+      'Average Event Attendance': analyticsOverview.averageEventAttendance
+    }];
+    exportToPDF(data, 'platform_overview', 'Platform Overview Report', Object.keys(data[0]));
+  };
+
+  // Excel Export Functions
+  const exportToExcel = (data: any[], filename: string, sheetName: string) => {
+    if (!data || data.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "No data available for the selected criteria",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const workbook = XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    
+    // Auto-size columns
+    const colWidths = Object.keys(data[0]).map(() => ({ wch: 15 }));
+    worksheet['!cols'] = colWidths;
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+    XLSX.writeFile(workbook, `${filename}_${new Date().toISOString().split('T')[0]}.xlsx`);
+
+    toast({
+      title: "Export Successful",
+      description: `${data.length} records exported to ${filename}.xlsx`
+    });
+  };
+
+  const exportOverviewExcel = () => {
+    if (!analyticsOverview) return;
+    const data = [{
+      'Total Churches': analyticsOverview.totalChurches,
+      'Total Users': analyticsOverview.totalUsers,
+      'Total Events': analyticsOverview.totalEvents,
+      'Total Donations': analyticsOverview.totalDonations,
+      'Total Revenue': parseFloat(analyticsOverview.totalRevenue),
+      'Active Subscriptions': analyticsOverview.activeSubscriptions,
+      'Total Transactions': analyticsOverview.totalTransactions,
+      'Average Event Attendance': analyticsOverview.averageEventAttendance
+    }];
+    exportToExcel(data, 'platform_overview', 'Overview');
+  };
+
   // Analytics Dashboard
   const renderReportsAndAnalytics = () => {
     return (
@@ -4057,8 +4207,8 @@ export default function SuperAdminDashboard() {
             </p>
           </div>
           
-          {/* Date Range Filter */}
-          <div className="flex items-center gap-4">
+          {/* Controls: Date Range, Real-time Toggle, Refresh */}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
               <CalendarIcon className="w-4 h-4" />
               <Input
@@ -4077,10 +4227,29 @@ export default function SuperAdminDashboard() {
                 data-testid="input-analytics-end-date"
               />
             </div>
-            <Button variant="outline" onClick={() => queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] })}>
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Refresh
-            </Button>
+            
+            <div className="flex items-center gap-4">
+              {/* Real-time Updates Toggle */}
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={isRealTimeEnabled}
+                  onCheckedChange={setIsRealTimeEnabled}
+                  data-testid="toggle-realtime-analytics"
+                />
+                <div className="flex items-center gap-1">
+                  <Activity className="w-4 h-4" />
+                  <span className="text-sm font-medium">Real-time</span>
+                  {isRealTimeEnabled && isConnected && isAuthenticated && (
+                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                  )}
+                </div>
+              </div>
+              
+              <Button variant="outline" onClick={() => queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] })}>
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Refresh
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -4392,22 +4561,33 @@ export default function SuperAdminDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-wrap gap-3">
-              <Button variant="outline" onClick={exportOverviewCSV} data-testid="button-export-overview">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {/* Overview Exports */}
+              <Button variant="outline" onClick={exportOverviewCSV} data-testid="button-export-overview-csv">
                 <Download className="w-4 h-4 mr-2" />
-                Export Overview (CSV)
+                Overview (CSV)
               </Button>
-              <Button variant="outline" onClick={exportRevenueCSV} data-testid="button-export-revenue">
+              <Button variant="outline" onClick={exportOverviewPDF} data-testid="button-export-overview-pdf">
                 <Download className="w-4 h-4 mr-2" />
-                Export Revenue (CSV)
+                Overview (PDF)
               </Button>
-              <Button variant="outline" onClick={exportChurchesCSV} data-testid="button-export-churches">
+              <Button variant="outline" onClick={exportOverviewExcel} data-testid="button-export-overview-excel">
                 <Download className="w-4 h-4 mr-2" />
-                Export Churches (CSV)
+                Overview (Excel)
               </Button>
-              <Button variant="outline" onClick={exportEngagementCSV} data-testid="button-export-engagement">
+              
+              {/* Data-specific Exports */}
+              <Button variant="outline" onClick={exportRevenueCSV} data-testid="button-export-revenue-csv">
                 <Download className="w-4 h-4 mr-2" />
-                Export Engagement (CSV)
+                Revenue (CSV)
+              </Button>
+              <Button variant="outline" onClick={exportChurchesCSV} data-testid="button-export-churches-csv">
+                <Download className="w-4 h-4 mr-2" />
+                Churches (CSV)
+              </Button>
+              <Button variant="outline" onClick={exportEngagementCSV} data-testid="button-export-engagement-csv">
+                <Download className="w-4 h-4 mr-2" />
+                Engagement (CSV)
               </Button>
             </div>
           </CardContent>

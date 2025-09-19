@@ -104,6 +104,11 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
           return res.status(500).json({ message: 'Failed to save session' });
         }
 
+        // Broadcast analytics update for user registration
+        if ((global as any).broadcastAnalyticsUpdate) {
+          (global as any).broadcastAnalyticsUpdate('user_registration');
+        }
+
         res.status(201).json({ 
           user: {
             id: newUser.id,
@@ -370,6 +375,11 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         undefined, // No payment intent for free events
         undefined  // No amount paid for free events
       );
+
+      // Broadcast analytics update for event registration
+      if ((global as any).broadcastAnalyticsUpdate) {
+        (global as any).broadcastAnalyticsUpdate('event_registration');
+      }
 
       res.status(201).json({ registration });
     } catch (error: any) {
@@ -1093,6 +1103,12 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         paymentIntent.amount / 100 // Convert back from cents
       );
 
+      // Broadcast analytics update for paid event registration
+      if ((global as any).broadcastAnalyticsUpdate) {
+        (global as any).broadcastAnalyticsUpdate('event_registration');
+        (global as any).broadcastAnalyticsUpdate('transaction');
+      }
+
       res.json({ 
         message: 'Payment confirmed successfully',
         registration: updatedRegistration 
@@ -1392,6 +1408,11 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
           try {
             await storage.confirmEventPayment(eventId, userId, session.payment_intent as string);
             console.log(`Registration confirmed and ticket count updated for event ${eventId}`);
+            
+            // Broadcast analytics update for event transaction
+            if ((global as any).broadcastAnalyticsUpdate) {
+              (global as any).broadcastAnalyticsUpdate('transaction');
+            }
           } catch (error: any) {
             console.error('Error confirming checkout payment:', error.message);
             // Don't return error to Stripe - we want to acknowledge receipt
@@ -2791,6 +2812,22 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
       }
     }
   }
+
+  // Analytics broadcasting utility
+  const broadcastAnalyticsUpdate = (updateType: string) => {
+    const analyticsMessage = {
+      type: 'analytics_update',
+      updateType,
+      timestamp: new Date().toISOString()
+    };
+
+    // Broadcast to all super admin connections
+    broadcastToRole('superAdmin', analyticsMessage);
+    console.log(`Analytics update broadcasted: ${updateType}`);
+  };
+
+  // Export for use in other routes
+  (global as any).broadcastAnalyticsUpdate = broadcastAnalyticsUpdate;
 
   console.log('WebSocket server initialized for real-time chat synchronization');
 
