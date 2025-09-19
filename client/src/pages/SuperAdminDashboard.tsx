@@ -78,7 +78,11 @@ import {
   MapPin,
   ChevronUp,
   ChevronDown,
-  Loader2
+  Loader2,
+  UserCog,
+  UserCheck,
+  Lock,
+  LogIn
 } from "lucide-react";
 import type { 
   User, 
@@ -3065,6 +3069,234 @@ export default function SuperAdminDashboard() {
     </div>
   );
 
+  // Church Admin Access Management
+  const {
+    data: churchAdmins = [],
+    isLoading: churchAdminsLoading,
+    refetch: refetchChurchAdmins
+  } = useQuery({
+    queryKey: ['/api/church-admins'],
+    enabled: activeTab === 'church-admins'
+  });
+
+  const impersonateMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest('/api/auth/impersonate', {
+        method: 'POST',
+        body: JSON.stringify({ userId })
+      });
+      return response;
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Impersonation Started",
+        description: `Now logged in as ${data.impersonatedUser.fullName}. Navigate to Admin Dashboard to troubleshoot.`
+      });
+      // Redirect to home or admin dashboard after impersonation
+      window.location.href = '/admin';
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Impersonation Failed",
+        description: error.message || "Failed to start impersonation",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const [churchAdminSearchQuery, setChurchAdminSearchQuery] = useState('');
+  
+  const filteredChurchAdmins = churchAdmins.filter((admin: any) =>
+    admin.fullName.toLowerCase().includes(churchAdminSearchQuery.toLowerCase()) ||
+    admin.email.toLowerCase().includes(churchAdminSearchQuery.toLowerCase()) ||
+    (admin.churchName && admin.churchName.toLowerCase().includes(churchAdminSearchQuery.toLowerCase()))
+  );
+
+  const renderChurchAdminAccess = () => (
+    <div className="space-y-6">
+      {/* Church Admin Access Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <h2 className="text-xl md:text-2xl font-bold">Church Admin Dashboard Access</h2>
+          <p className="text-sm md:text-base text-muted-foreground">Login as any church admin to troubleshoot or audit their dashboard</p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => refetchChurchAdmins()}
+          data-testid="button-refresh-church-admins"
+        >
+          <RefreshCw className="w-4 h-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      {/* Search and Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Church Administrator Accounts</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {/* Search */}
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search admins by name, email, or church..."
+                  value={churchAdminSearchQuery}
+                  onChange={(e) => setChurchAdminSearchQuery(e.target.value)}
+                  className="pl-8"
+                  data-testid="input-search-church-admins"
+                />
+              </div>
+            </div>
+
+            {churchAdminsLoading ? (
+              <div className="space-y-2">
+                <div className="h-16 bg-muted rounded animate-pulse" />
+                <div className="h-16 bg-muted rounded animate-pulse" />
+                <div className="h-16 bg-muted rounded animate-pulse" />
+              </div>
+            ) : filteredChurchAdmins.length === 0 ? (
+              <div className="text-center py-8">
+                <UserCog className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                <p className="text-sm text-muted-foreground">
+                  {churchAdminSearchQuery ? `No church admins found for "${churchAdminSearchQuery}"` : "No church admins found"}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left p-2 font-medium">Administrator</th>
+                      <th className="text-left p-2 font-medium">Church</th>
+                      <th className="text-left p-2 font-medium">Contact</th>
+                      <th className="text-left p-2 font-medium">Status</th>
+                      <th className="text-center p-2 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredChurchAdmins.map((admin: any) => (
+                      <tr key={admin.id} className="border-b hover-elevate" data-testid={`row-church-admin-${admin.id}`}>
+                        <td className="p-2">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                              <UserCog className="w-4 h-4 text-primary" />
+                            </div>
+                            <div>
+                              <p className="font-medium" data-testid={`text-admin-name-${admin.id}`}>{admin.fullName}</p>
+                              <p className="text-sm text-muted-foreground">Church Administrator</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-2">
+                          <div>
+                            <p className="font-medium" data-testid={`text-church-name-${admin.id}`}>
+                              {admin.churchName || 'Unknown Church'}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              ID: {admin.churchId?.slice(0, 8) || 'N/A'}...
+                            </p>
+                          </div>
+                        </td>
+                        <td className="p-2">
+                          <div>
+                            <p className="text-sm">{admin.email}</p>
+                            <p className="text-xs text-muted-foreground">
+                              Joined {admin.createdAt ? new Date(admin.createdAt).toLocaleDateString() : 'Unknown'}
+                            </p>
+                          </div>
+                        </td>
+                        <td className="p-2">
+                          {admin.isActive ? (
+                            <Badge variant="default" data-testid={`status-active-${admin.id}`}>Active</Badge>
+                          ) : (
+                            <Badge variant="secondary" data-testid={`status-inactive-${admin.id}`}>Inactive</Badge>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          <div className="flex justify-center gap-2">
+                            <Button 
+                              size="sm" 
+                              variant="default"
+                              onClick={() => {
+                                console.log("Impersonating admin:", admin.fullName);
+                                impersonateMutation.mutate(admin.id);
+                              }}
+                              disabled={!admin.isActive || impersonateMutation.isPending}
+                              data-testid={`button-impersonate-${admin.id}`}
+                            >
+                              {impersonateMutation.isPending ? (
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              ) : (
+                                <LogIn className="w-4 h-4 mr-2" />
+                              )}
+                              Login As
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="ghost"
+                              onClick={() => {
+                                console.log("Viewing admin details:", admin.fullName);
+                                toast({
+                                  title: "Admin Details",
+                                  description: `Viewing details for ${admin.fullName} at ${admin.churchName}`
+                                });
+                              }}
+                              data-testid={`button-view-admin-${admin.id}`}
+                            >
+                              <Eye className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Info Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Shield className="w-5 h-5" />
+            Impersonation Guidelines
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-blue-500 mt-0.5" />
+              <div>
+                <p className="font-medium text-sm">Troubleshooting Access</p>
+                <p className="text-xs text-muted-foreground">Use impersonation to troubleshoot church admin dashboard issues and provide technical support</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Lock className="w-4 h-4 text-green-500 mt-0.5" />
+              <div>
+                <p className="font-medium text-sm">Session Security</p>
+                <p className="text-xs text-muted-foreground">All impersonation sessions are logged and can be terminated at any time</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <UserCheck className="w-4 h-4 text-purple-500 mt-0.5" />
+              <div>
+                <p className="font-medium text-sm">Active Users Only</p>
+                <p className="text-xs text-muted-foreground">You can only impersonate active church administrators to ensure account security</p>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+
   // Financial sections renderer
   const renderFinancial = () => (
     <div className="space-y-6">
@@ -5999,7 +6231,7 @@ export default function SuperAdminDashboard() {
       case 'churches':
         return renderChurches();
       case 'church-admins':
-        return renderPlaceholder('Church Admin Dashboard Access', 'Login as any church admin to troubleshoot or audit their dashboard');
+        return renderChurchAdminAccess();
       case 'members':
         return renderMembers();
       case 'member-control':

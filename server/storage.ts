@@ -319,6 +319,42 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
+  async getAllChurchAdmins(): Promise<(User & { churchName?: string })[]> {
+    const churchAdmins = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        fullName: users.fullName,
+        profileImageUrl: users.profileImageUrl,
+        role: users.role,
+        churchId: users.churchId,
+        pin: users.pin,
+        stripeCustomerId: users.stripeCustomerId,
+        stripeSubscriptionId: users.stripeSubscriptionId,
+        dateOfBirth: users.dateOfBirth,
+        anniversaryDate: users.anniversaryDate,
+        spouse: users.spouse,
+        emailNotifications: users.emailNotifications,
+        pushNotifications: users.pushNotifications,
+        eventNotifications: users.eventNotifications,
+        birthdayNotifications: users.birthdayNotifications,
+        anniversaryNotifications: users.anniversaryNotifications,
+        theme: users.theme,
+        calendarSyncEnabled: users.calendarSyncEnabled,
+        isActive: users.isActive,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+        churchName: churches.name
+      })
+      .from(users)
+      .leftJoin(churches, eq(users.churchId, churches.id))
+      .where(eq(users.role, 'churchAdmin'))
+      .orderBy(users.createdAt);
+    return churchAdmins;
+  }
+
   async updateUserPin(id: string, pin: string): Promise<User> {
     const hashedPin = await bcrypt.hash(pin, 10);
     const [user] = await db

@@ -600,6 +600,111 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     next();
   };
 
+  // Get all church admins (Super Admin only)
+  app.get('/api/church-admins', requireAuth, requireSuperAdmin, async (req, res) => {
+    try {
+      const churchAdmins = await storage.getAllChurchAdmins();
+      res.json(churchAdmins);
+    } catch (error) {
+      console.error('Error fetching church admins:', error);
+      res.status(500).json({ message: 'Failed to fetch church admins' });
+    }
+  });
+
+  // Impersonate church admin (Super Admin only)
+  app.post('/api/auth/impersonate', requireAuth, requireSuperAdmin, async (req, res) => {
+    try {
+      const { userId } = req.body;
+      
+      if (!userId) {
+        return res.status(400).json({ message: 'User ID is required' });
+      }
+
+      // Get the user to impersonate
+      const userToImpersonate = await storage.getUser(userId);
+      
+      if (!userToImpersonate) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      if (userToImpersonate.role !== 'churchAdmin') {
+        return res.status(400).json({ message: 'Can only impersonate church admins' });
+      }
+
+      if (!userToImpersonate.isActive) {
+        return res.status(400).json({ message: 'Cannot impersonate inactive user' });
+      }
+
+      // Store original session data for restoration
+      const originalSession = {
+        originalUserId: req.session.userId,
+        originalChurchId: req.session.churchId,
+        originalUserRole: req.session.userRole,
+        isImpersonating: true,
+        impersonationStartTime: new Date().toISOString()
+      };
+
+      // Set impersonation session
+      req.session.userId = userToImpersonate.id;
+      req.session.churchId = userToImpersonate.churchId;
+      req.session.userRole = userToImpersonate.role;
+      req.session.originalSession = originalSession;
+
+      // Save session
+      req.session.save((err: any) => {
+        if (err) {
+          console.error('Session save error:', err);
+          return res.status(500).json({ message: 'Failed to save impersonation session' });
+        }
+
+        res.json({
+          message: 'Impersonation started successfully',
+          impersonatedUser: {
+            id: userToImpersonate.id,
+            fullName: userToImpersonate.fullName,
+            email: userToImpersonate.email,
+            role: userToImpersonate.role,
+            churchId: userToImpersonate.churchId
+          },
+          originalSession
+        });
+      });
+    } catch (error) {
+      console.error('Impersonation error:', error);
+      res.status(500).json({ message: 'Impersonation failed' });
+    }
+  });
+
+  // Stop impersonation and restore original session
+  app.post('/api/auth/stop-impersonation', requireAuth, async (req, res) => {
+    try {
+      if (!req.session.originalSession) {
+        return res.status(400).json({ message: 'Not currently impersonating' });
+      }
+
+      const { originalUserId, originalChurchId, originalUserRole } = req.session.originalSession;
+
+      // Restore original session
+      req.session.userId = originalUserId;
+      req.session.churchId = originalChurchId;
+      req.session.userRole = originalUserRole;
+      delete req.session.originalSession;
+
+      // Save restored session
+      req.session.save((err: any) => {
+        if (err) {
+          console.error('Session restore error:', err);
+          return res.status(500).json({ message: 'Failed to restore original session' });
+        }
+
+        res.json({ message: 'Impersonation stopped successfully' });
+      });
+    } catch (error) {
+      console.error('Stop impersonation error:', error);
+      res.status(500).json({ message: 'Failed to stop impersonation' });
+    }
+  });
+
   // Super Admin Announcement Management API
   app.get('/api/super-admin/announcements', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
