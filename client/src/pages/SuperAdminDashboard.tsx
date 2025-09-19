@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -92,9 +92,11 @@ import type {
   ChurchAnalytics,
   RevenueAnalytics,
   UserEngagementAnalytics,
-  PopularContent
+  PopularContent,
+  Announcement,
+  InsertAnnouncement
 } from "@shared/schema";
-import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema, insertSubscriptionPlanSchema } from "@shared/schema";
+import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema, insertSubscriptionPlanSchema, insertAnnouncementSchema } from "@shared/schema";
 
 type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
@@ -158,10 +160,122 @@ export default function SuperAdminDashboard() {
     isRead: boolean;
   }>>([]);
 
+  // Announcement management state
+  const [announcementSearchQuery, setAnnouncementSearchQuery] = useState('');
+  const [announcementChurchFilter, setAnnouncementChurchFilter] = useState<string>('all');
+  const [announcementPriorityFilter, setAnnouncementPriorityFilter] = useState<string>('all');
+  const [announcementStatusFilter, setAnnouncementStatusFilter] = useState<string>('all');
+  const [createAnnouncementDialogOpen, setCreateAnnouncementDialogOpen] = useState(false);
+  const [editAnnouncementDialogOpen, setEditAnnouncementDialogOpen] = useState(false);
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement & { churchName: string; authorName: string } | null>(null);
+  const [bulkSelectedAnnouncements, setBulkSelectedAnnouncements] = useState<Set<string>>(new Set());
+
   // Platform Settings hooks - moved here to avoid conditional hook calls
   const { data: platformSettings, isLoading: platformSettingsLoading, error: platformSettingsError } = useQuery<PlatformSettings>({
     queryKey: ['/api/super-admin/platform-settings'],
     enabled: true,
+  });
+
+  // Announcement queries and mutations
+  const { data: announcements = [], isLoading: announcementsLoading } = useQuery<(Announcement & { churchName: string; authorName: string })[]>({
+    queryKey: ['/api/super-admin/announcements'],
+  });
+
+  const { data: announcementStats } = useQuery<{ total: number; active: number; byPriority: Record<string, number> }>({
+    queryKey: ['/api/super-admin/announcements/stats'],
+  });
+
+
+  // Announcement forms
+  const createAnnouncementForm = useForm<InsertAnnouncement>({
+    resolver: zodResolver(insertAnnouncementSchema),
+    defaultValues: {
+      title: '',
+      content: '',
+      priority: 'medium',
+      category: '',
+      churchId: '',
+    }
+  });
+
+  const editAnnouncementForm = useForm<InsertAnnouncement>({
+    resolver: zodResolver(insertAnnouncementSchema),
+    defaultValues: {
+      title: '',
+      content: '',
+      priority: 'medium',
+      category: '',
+      churchId: '',
+    }
+  });
+
+  // Announcement mutations
+  const createAnnouncementMutation = useMutation({
+    mutationFn: async (data: InsertAnnouncement) => {
+      return apiRequest('POST', '/api/super-admin/announcements', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/announcements'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/announcements/stats'] });
+      setCreateAnnouncementDialogOpen(false);
+      createAnnouncementForm.reset();
+      toast({
+        title: "Success",
+        description: "Announcement created successfully!",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error", 
+        description: error.message || "Failed to create announcement",
+        variant: "destructive",
+      });
+    }
+  });
+
+  const updateAnnouncementMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<InsertAnnouncement> }) => {
+      return apiRequest('PUT', `/api/super-admin/announcements/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/announcements'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/announcements/stats'] });
+      setEditAnnouncementDialogOpen(false);
+      setSelectedAnnouncement(null);
+      editAnnouncementForm.reset();
+      toast({
+        title: "Success",
+        description: "Announcement updated successfully!",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error", 
+        description: error.message || "Failed to update announcement",
+        variant: "destructive",
+      });
+    }
+  });
+
+  const deleteAnnouncementMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest('DELETE', `/api/super-admin/announcements/${id}`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/announcements'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/announcements/stats'] });
+      toast({
+        title: "Success",
+        description: "Announcement deleted successfully!",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error", 
+        description: error.message || "Failed to delete announcement",
+        variant: "destructive",
+      });
+    }
   });
 
   // Add Plan form and mutation
@@ -4596,6 +4710,324 @@ export default function SuperAdminDashboard() {
     );
   };
 
+  // Helper functions for announcement management
+  const filteredAnnouncements = announcements.filter(announcement => {
+    const matchesSearch = announcement.title.toLowerCase().includes(announcementSearchQuery.toLowerCase()) ||
+                         announcement.content.toLowerCase().includes(announcementSearchQuery.toLowerCase());
+    const matchesChurch = announcementChurchFilter === 'all' || announcement.churchId === announcementChurchFilter;
+    const matchesPriority = announcementPriorityFilter === 'all' || announcement.priority === announcementPriorityFilter;
+    const matchesStatus = announcementStatusFilter === 'all' || 
+                         (announcementStatusFilter === 'active' && announcement.isActive) ||
+                         (announcementStatusFilter === 'inactive' && !announcement.isActive);
+    
+    return matchesSearch && matchesChurch && matchesPriority && matchesStatus;
+  });
+
+  const handleEditAnnouncement = (announcement: Announcement & { churchName: string; authorName: string }) => {
+    setSelectedAnnouncement(announcement);
+    editAnnouncementForm.reset({
+      title: announcement.title,
+      content: announcement.content,
+      priority: announcement.priority,
+      category: announcement.category || '',
+      churchId: announcement.churchId
+    });
+    setEditAnnouncementDialogOpen(true);
+  };
+
+  const handleBulkDelete = async () => {
+    if (bulkSelectedAnnouncements.size === 0) return;
+    
+    try {
+      await Promise.all(
+        Array.from(bulkSelectedAnnouncements).map(id => 
+          deleteAnnouncementMutation.mutateAsync(id)
+        )
+      );
+      setBulkSelectedAnnouncements(new Set());
+    } catch (error) {
+      console.error('Bulk delete error:', error);
+    }
+  };
+
+  const toggleBulkSelection = (announcementId: string) => {
+    const newSelection = new Set(bulkSelectedAnnouncements);
+    if (newSelection.has(announcementId)) {
+      newSelection.delete(announcementId);
+    } else {
+      newSelection.add(announcementId);
+    }
+    setBulkSelectedAnnouncements(newSelection);
+  };
+
+  const selectAllAnnouncements = () => {
+    if (bulkSelectedAnnouncements.size === filteredAnnouncements.length) {
+      setBulkSelectedAnnouncements(new Set());
+    } else {
+      setBulkSelectedAnnouncements(new Set(filteredAnnouncements.map(a => a.id)));
+    }
+  };
+
+  const renderAnnouncementManagement = () => {
+    return (
+      <div className="space-y-6">
+        {/* Statistics Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Total Announcements</p>
+                  <p className="text-2xl font-bold">{announcementStats?.total || 0}</p>
+                </div>
+                <Bell className="w-5 h-5 text-muted-foreground" />
+              </div>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Active</p>
+                  <p className="text-2xl font-bold">{announcementStats?.active || 0}</p>
+                </div>
+                <CheckCircle className="w-5 h-5 text-green-500" />
+              </div>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">High Priority</p>
+                  <p className="text-2xl font-bold">{announcementStats?.byPriority?.high || 0}</p>
+                </div>
+                <AlertTriangle className="w-5 h-5 text-red-500" />
+              </div>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Medium Priority</p>
+                  <p className="text-2xl font-bold">{announcementStats?.byPriority?.medium || 0}</p>
+                </div>
+                <AlertCircle className="w-5 h-5 text-yellow-500" />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Main Announcements Panel */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <Megaphone className="w-5 h-5" />
+                Announcement Management
+              </CardTitle>
+              <Button 
+                onClick={() => setCreateAnnouncementDialogOpen(true)}
+                data-testid="button-create-announcement"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Create Announcement
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Filters and Search */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="flex-1">
+                <Input
+                  placeholder="Search announcements..."
+                  value={announcementSearchQuery}
+                  onChange={(e) => setAnnouncementSearchQuery(e.target.value)}
+                  data-testid="input-announcement-search"
+                  className="max-w-sm"
+                />
+              </div>
+              
+              <div className="flex gap-2">
+                <Select value={announcementChurchFilter} onValueChange={setAnnouncementChurchFilter}>
+                  <SelectTrigger className="w-48" data-testid="select-church-filter">
+                    <SelectValue placeholder="Filter by church" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Churches</SelectItem>
+                    {churches.map(church => (
+                      <SelectItem key={church.id} value={church.id}>
+                        {church.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select value={announcementPriorityFilter} onValueChange={setAnnouncementPriorityFilter}>
+                  <SelectTrigger className="w-40" data-testid="select-priority-filter">
+                    <SelectValue placeholder="Priority" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Priority</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="low">Low</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select value={announcementStatusFilter} onValueChange={setAnnouncementStatusFilter}>
+                  <SelectTrigger className="w-40" data-testid="select-status-filter">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Bulk Actions */}
+            {bulkSelectedAnnouncements.size > 0 && (
+              <div className="flex items-center gap-4 p-3 bg-muted rounded-lg">
+                <span className="text-sm font-medium">
+                  {bulkSelectedAnnouncements.size} announcements selected
+                </span>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={handleBulkDelete}
+                  data-testid="button-bulk-delete"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Delete Selected
+                </Button>
+              </div>
+            )}
+
+            {/* Announcements Table */}
+            {announcementsLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12">
+                      <input
+                        type="checkbox"
+                        checked={bulkSelectedAnnouncements.size === filteredAnnouncements.length && filteredAnnouncements.length > 0}
+                        onChange={selectAllAnnouncements}
+                        data-testid="checkbox-select-all"
+                      />
+                    </TableHead>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Church</TableHead>
+                    <TableHead>Priority</TableHead>
+                    <TableHead>Author</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAnnouncements.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center py-8">
+                        <Bell className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                        <p className="text-muted-foreground">No announcements found</p>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredAnnouncements.map((announcement) => (
+                      <TableRow key={announcement.id}>
+                        <TableCell>
+                          <input
+                            type="checkbox"
+                            checked={bulkSelectedAnnouncements.has(announcement.id)}
+                            onChange={() => toggleBulkSelection(announcement.id)}
+                            data-testid={`checkbox-announcement-${announcement.id}`}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <p className="font-medium" data-testid={`text-title-${announcement.id}`}>
+                              {announcement.title}
+                            </p>
+                            <p className="text-sm text-muted-foreground truncate max-w-xs">
+                              {announcement.content}
+                            </p>
+                          </div>
+                        </TableCell>
+                        <TableCell data-testid={`text-church-${announcement.id}`}>
+                          {announcement.churchName}
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            variant={
+                              announcement.priority === 'high' ? 'destructive' : 
+                              announcement.priority === 'medium' ? 'default' : 
+                              'secondary'
+                            }
+                            data-testid={`badge-priority-${announcement.id}`}
+                          >
+                            {announcement.priority}
+                          </Badge>
+                        </TableCell>
+                        <TableCell data-testid={`text-author-${announcement.id}`}>
+                          {announcement.authorName}
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            variant={announcement.isActive ? 'default' : 'secondary'}
+                            data-testid={`badge-status-${announcement.id}`}
+                          >
+                            {announcement.isActive ? 'Active' : 'Inactive'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell data-testid={`text-date-${announcement.id}`}>
+                          {new Date(announcement.createdAt).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleEditAnnouncement(announcement)}
+                              data-testid={`button-edit-${announcement.id}`}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => deleteAnnouncementMutation.mutate(announcement.id)}
+                              data-testid={`button-delete-${announcement.id}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  };
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
@@ -4703,76 +5135,7 @@ export default function SuperAdminDashboard() {
           );
 
         case 'announcements':
-          return (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Megaphone className="w-5 h-5" />
-                  Platform-wide Announcements
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div>
-                  <Label>Announcement Title</Label>
-                  <Input placeholder="Important Platform Update" data-testid="input-announcement-title" />
-                </div>
-                
-                <div>
-                  <Label>Message</Label>
-                  <Textarea 
-                    placeholder="Your announcement message here..."
-                    data-testid="textarea-announcement-message"
-                  />
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <Label>Target Audience</Label>
-                    <Select>
-                      <SelectTrigger data-testid="select-announcement-audience">
-                        <SelectValue placeholder="Select audience" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Users</SelectItem>
-                        <SelectItem value="churches">All Churches</SelectItem>
-                        <SelectItem value="admins">Church Admins Only</SelectItem>
-                        <SelectItem value="members">Members Only</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                  <div>
-                    <Label>Priority Level</Label>
-                    <Select>
-                      <SelectTrigger data-testid="select-announcement-priority">
-                        <SelectValue placeholder="Select priority" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="low">Low</SelectItem>
-                        <SelectItem value="medium">Medium</SelectItem>
-                        <SelectItem value="high">High</SelectItem>
-                        <SelectItem value="urgent">Urgent</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                
-                <div>
-                  <Label>Schedule for Later (Optional)</Label>
-                  <Input type="datetime-local" data-testid="input-announcement-schedule" />
-                </div>
-                
-                <div className="flex gap-2">
-                  <Button data-testid="button-send-announcement">
-                    Send Now
-                  </Button>
-                  <Button variant="outline" data-testid="button-schedule-announcement">
-                    Schedule
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          );
+          return renderAnnouncementManagement();
 
         case 'logs':
           return (
@@ -5674,6 +6037,285 @@ export default function SuperAdminDashboard() {
           </Form>
         </DialogContent>
       </Dialog>
+
+      {/* Create Announcement Dialog */}
+      <Dialog open={createAnnouncementDialogOpen} onOpenChange={setCreateAnnouncementDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Create New Announcement</DialogTitle>
+            <DialogDescription>Create a new announcement to share with church members</DialogDescription>
+          </DialogHeader>
+          
+          <Form {...createAnnouncementForm}>
+            <form onSubmit={createAnnouncementForm.handleSubmit(data => createAnnouncementMutation.mutate(data))} className="space-y-4">
+              <FormField
+                control={createAnnouncementForm.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Important announcement..." 
+                        {...field} 
+                        data-testid="input-create-announcement-title"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={createAnnouncementForm.control}
+                name="content"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Content</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Announcement details..." 
+                        rows={4}
+                        {...field} 
+                        data-testid="textarea-create-announcement-content"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={createAnnouncementForm.control}
+                  name="priority"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Priority</FormLabel>
+                      <FormControl>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger data-testid="select-create-announcement-priority">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="low">Low</SelectItem>
+                            <SelectItem value="medium">Medium</SelectItem>
+                            <SelectItem value="high">High</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={createAnnouncementForm.control}
+                  name="churchId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Church</FormLabel>
+                      <FormControl>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger data-testid="select-create-announcement-church">
+                            <SelectValue placeholder="Select church" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {churches.map(church => (
+                              <SelectItem key={church.id} value={church.id}>
+                                {church.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={createAnnouncementForm.control}
+                name="category"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Category (Optional)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="e.g. General, Events, Prayer..." 
+                        {...field} 
+                        data-testid="input-create-announcement-category"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex gap-2">
+                <Button 
+                  type="submit" 
+                  disabled={createAnnouncementMutation.isPending}
+                  data-testid="button-create-announcement-submit"
+                >
+                  {createAnnouncementMutation.isPending ? 'Creating...' : 'Create Announcement'}
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setCreateAnnouncementDialogOpen(false)}
+                  data-testid="button-create-announcement-cancel"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Announcement Dialog */}
+      <Dialog open={editAnnouncementDialogOpen} onOpenChange={setEditAnnouncementDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Announcement</DialogTitle>
+            <DialogDescription>Modify announcement details</DialogDescription>
+          </DialogHeader>
+          
+          <Form {...editAnnouncementForm}>
+            <form onSubmit={editAnnouncementForm.handleSubmit(data => {
+              if (selectedAnnouncement) {
+                updateAnnouncementMutation.mutate({ id: selectedAnnouncement.id, data });
+              }
+            })} className="space-y-4">
+              <FormField
+                control={editAnnouncementForm.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Important announcement..." 
+                        {...field} 
+                        data-testid="input-edit-announcement-title"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editAnnouncementForm.control}
+                name="content"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Content</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Announcement details..." 
+                        rows={4}
+                        {...field} 
+                        data-testid="textarea-edit-announcement-content"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={editAnnouncementForm.control}
+                  name="priority"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Priority</FormLabel>
+                      <FormControl>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger data-testid="select-edit-announcement-priority">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="low">Low</SelectItem>
+                            <SelectItem value="medium">Medium</SelectItem>
+                            <SelectItem value="high">High</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={editAnnouncementForm.control}
+                  name="churchId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Church</FormLabel>
+                      <FormControl>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger data-testid="select-edit-announcement-church">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {churches.map(church => (
+                              <SelectItem key={church.id} value={church.id}>
+                                {church.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={editAnnouncementForm.control}
+                name="category"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Category (Optional)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="e.g. General, Events, Prayer..." 
+                        {...field} 
+                        data-testid="input-edit-announcement-category"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex gap-2">
+                <Button 
+                  type="submit" 
+                  disabled={updateAnnouncementMutation.isPending}
+                  data-testid="button-edit-announcement-submit"
+                >
+                  {updateAnnouncementMutation.isPending ? 'Updating...' : 'Update Announcement'}
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setEditAnnouncementDialogOpen(false)}
+                  data-testid="button-edit-announcement-cancel"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
     </SidebarProvider>
   );
 }

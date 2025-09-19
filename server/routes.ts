@@ -590,8 +590,16 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Middleware to check super admin role
+  const requireSuperAdmin = (req: any, res: any, next: any) => {
+    if (req.userRole !== 'superAdmin') {
+      return res.status(403).json({ message: 'Super admin access required' });
+    }
+    next();
+  };
+
   // Super Admin Announcement Management API
-  app.get('/api/super-admin/announcements', requireSuperAdmin, async (req: any, res) => {
+  app.get('/api/super-admin/announcements', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
       const announcements = await storage.getAllAnnouncements();
       res.json(announcements);
@@ -601,7 +609,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
-  app.get('/api/super-admin/announcements/stats', requireSuperAdmin, async (req: any, res) => {
+  app.get('/api/super-admin/announcements/stats', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
       const stats = await storage.getAnnouncementStats();
       res.json(stats);
@@ -611,7 +619,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
-  app.post('/api/super-admin/announcements', requireSuperAdmin, async (req: any, res) => {
+  app.post('/api/super-admin/announcements', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
       const announcementData = insertAnnouncementSchema.parse(req.body);
       const announcement = await storage.createAnnouncement({
@@ -626,7 +634,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
-  app.put('/api/super-admin/announcements/:id', requireSuperAdmin, async (req: any, res) => {
+  app.put('/api/super-admin/announcements/:id', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
       const { id } = req.params;
       const updates = insertAnnouncementSchema.partial().parse(req.body);
@@ -638,7 +646,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
-  app.delete('/api/super-admin/announcements/:id', requireSuperAdmin, async (req: any, res) => {
+  app.delete('/api/super-admin/announcements/:id', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
       const { id } = req.params;
       await storage.deleteAnnouncement(id);
@@ -1535,14 +1543,6 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
       res.status(500).json({ message: 'Webhook handler error' });
     }
   });
-
-  // Middleware to check super admin role
-  const requireSuperAdmin = (req: any, res: any, next: any) => {
-    if (req.userRole !== 'superAdmin') {
-      return res.status(403).json({ message: 'Super admin access required' });
-    }
-    next();
-  };
 
   // === SUPER ADMIN ENDPOINTS ===
 
