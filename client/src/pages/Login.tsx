@@ -4,10 +4,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/churchconnect-logo_1758098485595.png";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -23,6 +23,7 @@ export default function Login() {
   const [showForgotPin, setShowForgotPin] = useState(false);
   const [isLogging, setIsLogging] = useState(false);
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   
   // Load churches from API
   const { data: churches = [], isLoading: churchesLoading } = useQuery<Church[]>({
@@ -48,9 +49,11 @@ export default function Login() {
         description: "You've been logged in successfully."
       });
       
-      // Redirect to home page after successful login
-      // The authenticated router will handle role-based routing
-      window.location.href = '/';
+      // Invalidate auth query to refetch user data and trigger re-render
+      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      
+      // Smooth navigation to home page
+      setLocation('/');
       
     } catch (error: any) {
       console.error('Login failed:', error);

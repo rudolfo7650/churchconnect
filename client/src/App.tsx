@@ -90,14 +90,36 @@ function AuthenticatedRouter() {
 }
 
 function AppContent() {
-  const { data: user, isLoading, error } = useQuery<User>({
+  const [hasInitialized, setHasInitialized] = useState(false);
+  const { data: user, isLoading, error, isFetching } = useQuery<User>({
     queryKey: ['/api/auth/user'],
     retry: false,
-    refetchOnWindowFocus: false
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes - keep user data fresh longer
+    gcTime: 10 * 60 * 1000, // 10 minutes - keep in cache longer
   });
 
-  // Show layout without bottom navigation for unauthenticated users or while loading
-  if (isLoading || !user || error) {
+  // Mark as initialized after first load attempt
+  useEffect(() => {
+    if (!isLoading) {
+      setHasInitialized(true);
+    }
+  }, [isLoading]);
+
+  // Show loading spinner during initial load only
+  if (!hasInitialized && isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show login only when we're certain user is not authenticated (not during navigation loading)
+  if (hasInitialized && (!user || (error && !isFetching))) {
     return (
       <div className="min-h-screen">
         <UnauthenticatedRouter />
@@ -105,9 +127,11 @@ function AppContent() {
     );
   }
 
-  // Show layout with bottom navigation for authenticated users
-  return (
-    <div className="min-h-screen bg-background">
+  // If we have user data or we're just refetching, show authenticated app
+  if (user) {
+    // Show layout with bottom navigation for authenticated users
+    return (
+      <div className="min-h-screen bg-background">
       <header className="flex items-center justify-between p-2 border-b bg-gradient-to-r from-purple-600 to-blue-600 sticky top-0 z-40">
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-semibold text-white">Church Connect</h1>
@@ -123,6 +147,17 @@ function AppContent() {
         <AuthenticatedRouter />
       </main>
       <BottomNavigation />
+      </div>
+    );
+  }
+
+  // Fallback: if we reach here, something unexpected happened, show loading
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="text-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div>
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
     </div>
   );
 }
