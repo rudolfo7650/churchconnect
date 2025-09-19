@@ -78,8 +78,9 @@ function AuthenticatedRouter() {
   });
 
   // Check if homepage should be hidden for admins
-  const shouldHideHomepage = platformSettings?.hideHomepageForAdmins && 
-    (user?.role === "churchAdmin" || user?.role === "superAdmin");
+  const shouldHideHomepage = 
+    (user?.role === "churchAdmin" && platformSettings?.hideHomepageForChurchAdmins) ||
+    (user?.role === "superAdmin" && platformSettings?.hideHomepageForSuperAdmins);
 
   return (
     <Switch>

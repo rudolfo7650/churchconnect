@@ -754,7 +754,8 @@ export const platformSettings = pgTable("platform_settings", {
   platformDescription: text("platform_description"),
   
   // Access control settings
-  hideHomepageForAdmins: boolean("hide_homepage_for_admins").default(false),
+  hideHomepageForChurchAdmins: boolean("hide_homepage_for_church_admins").default(false),
+  hideHomepageForSuperAdmins: boolean("hide_homepage_for_super_admins").default(false),
   
   // Email templates
   welcomeEmailSubject: text("welcome_email_subject").default("Welcome to {{platform_name}}!"),

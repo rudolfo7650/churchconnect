@@ -1856,13 +1856,15 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
       const settings = await storage.getPlatformSettings();
       // Only return access control settings that are safe to expose publicly
       res.json({
-        hideHomepageForAdmins: settings?.hideHomepageForAdmins || false
+        hideHomepageForChurchAdmins: settings?.hideHomepageForChurchAdmins || false,
+        hideHomepageForSuperAdmins: settings?.hideHomepageForSuperAdmins || false
       });
     } catch (error) {
       console.error('Get platform settings error:', error);
       // Return default values if there's an error
       res.json({
-        hideHomepageForAdmins: false
+        hideHomepageForChurchAdmins: false,
+        hideHomepageForSuperAdmins: false
       });
     }
   });

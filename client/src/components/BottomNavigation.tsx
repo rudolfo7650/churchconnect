@@ -49,9 +49,24 @@ export function BottomNavigation() {
     queryKey: ['/api/auth/user'],
     retry: false
   });
+
+  const { data: platformSettings } = useQuery({
+    queryKey: ['/api/platform-settings'],
+    retry: false,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+  });
   
   const userRole = user?.role as keyof typeof items;
-  const menuItems = items[userRole] || items.member;
+  let menuItems = items[userRole] || items.member;
+
+  // Filter out Home menu item based on platform settings for admin users
+  if (platformSettings) {
+    if (user?.role === "churchAdmin" && platformSettings.hideHomepageForChurchAdmins) {
+      menuItems = menuItems.filter(item => item.url !== "/");
+    } else if (user?.role === "superAdmin" && platformSettings.hideHomepageForSuperAdmins) {
+      menuItems = menuItems.filter(item => item.url !== "/");
+    }
+  }
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border">
