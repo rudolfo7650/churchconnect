@@ -59,13 +59,9 @@ export function BottomNavigation() {
   const userRole = user?.role as keyof typeof items;
   let menuItems = items[userRole] || items.member;
 
-  // Filter out Home menu item based on platform settings for admin users
-  if (platformSettings) {
-    if (user?.role === "churchAdmin" && platformSettings.hideHomepageForChurchAdmins) {
-      menuItems = menuItems.filter(item => item.url !== "/");
-    } else if (user?.role === "superAdmin" && platformSettings.hideHomepageForSuperAdmins) {
-      menuItems = menuItems.filter(item => item.url !== "/");
-    }
+  // Filter out Home menu item based on platform settings for church admin users
+  if (platformSettings && user?.role === "churchAdmin" && platformSettings.hideHomepageForChurchAdmins) {
+    menuItems = menuItems.filter(item => item.url !== "/");
   }
 
   return (
