@@ -13,6 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
+import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Area, AreaChart } from "recharts";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -36,6 +38,9 @@ import {
   Search, 
   Bell,
   RefreshCw,
+  BarChart3,
+  TrendingDown,
+  Calendar as CalendarIcon,
   Plus,
   Eye,
   Edit,
@@ -78,7 +83,12 @@ import type {
   PaymentProvider,
   InsertPaymentProvider,
   PlatformSettings,
-  InsertPlatformSettings
+  InsertPlatformSettings,
+  AnalyticsOverview,
+  ChurchAnalytics,
+  RevenueAnalytics,
+  UserEngagementAnalytics,
+  PopularContent
 } from "@shared/schema";
 import { insertChurchSchema, insertPaymentProviderSchema, insertPlatformSettingsSchema, insertSubscriptionPlanSchema } from "@shared/schema";
 
@@ -3905,6 +3915,507 @@ export default function SuperAdminDashboard() {
     );
   };
 
+  // Analytics Dashboard State
+  const [analyticsDateRange, setAnalyticsDateRange] = useState({
+    startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    endDate: new Date().toISOString().split('T')[0]
+  });
+
+  // Analytics Data Queries
+  const { data: analyticsOverview, isLoading: overviewLoading } = useQuery({
+    queryKey: ['/api/super-admin/analytics/overview'],
+    staleTime: 5 * 60 * 1000 // 5 minutes
+  });
+
+  const { data: churchAnalytics, isLoading: churchAnalyticsLoading } = useQuery({
+    queryKey: ['/api/super-admin/analytics/churches'],
+    staleTime: 5 * 60 * 1000
+  });
+
+  const { data: revenueAnalytics, isLoading: revenueLoading } = useQuery({
+    queryKey: [`/api/super-admin/analytics/revenue?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`],
+    staleTime: 5 * 60 * 1000
+  });
+
+  const { data: engagementAnalytics, isLoading: engagementLoading } = useQuery({
+    queryKey: [`/api/super-admin/analytics/engagement?startDate=${analyticsDateRange.startDate}&endDate=${analyticsDateRange.endDate}`],
+    staleTime: 5 * 60 * 1000
+  });
+
+  const { data: popularContent, isLoading: popularContentLoading } = useQuery({
+    queryKey: ['/api/super-admin/analytics/popular-content'],
+    staleTime: 5 * 60 * 1000
+  });
+
+  // Chart Colors
+  const chartColors = {
+    primary: "hsl(var(--primary))",
+    secondary: "hsl(var(--secondary))",
+    accent: "hsl(var(--accent))",
+    muted: "hsl(var(--muted))",
+    destructive: "hsl(var(--destructive))",
+    blue: "#3b82f6",
+    green: "#10b981",
+    orange: "#f59e0b",
+    purple: "#8b5cf6",
+    pink: "#ec4899"
+  };
+
+  // CSV Export Functions
+  const exportToCSV = (data: any[], filename: string, headers: string[]) => {
+    if (!data || data.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "No data available for the selected criteria",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const csvContent = [
+      headers.join(','),
+      ...data.map(row => headers.map(header => {
+        const value = row[header] || '';
+        return typeof value === 'string' && value.includes(',') ? `"${value}"` : value;
+      }).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${filename}_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    toast({
+      title: "Export Successful",
+      description: `${data.length} records exported to ${filename}.csv`
+    });
+  };
+
+  const exportOverviewCSV = () => {
+    if (!analyticsOverview) return;
+    const data = [{
+      'Total Churches': analyticsOverview.totalChurches,
+      'Total Users': analyticsOverview.totalUsers,
+      'Total Events': analyticsOverview.totalEvents,
+      'Total Donations': analyticsOverview.totalDonations,
+      'Total Revenue': analyticsOverview.totalRevenue,
+      'Active Subscriptions': analyticsOverview.activeSubscriptions,
+      'Total Transactions': analyticsOverview.totalTransactions,
+      'Average Event Attendance': analyticsOverview.averageEventAttendance
+    }];
+    exportToCSV(data, 'platform_overview', Object.keys(data[0]));
+  };
+
+  const exportRevenueCSV = () => {
+    if (!revenueAnalytics) return;
+    exportToCSV(revenueAnalytics, 'revenue_analytics', ['date', 'donations', 'eventTickets', 'subscriptions', 'products', 'total']);
+  };
+
+  const exportChurchesCSV = () => {
+    if (!churchAnalytics) return;
+    const data = churchAnalytics.map(church => ({
+      'Church Name': church.churchName,
+      'Member Count': church.memberCount,
+      'Event Count': church.eventCount,
+      'Total Donations': church.totalDonations,
+      'Active Subscription': church.activeSubscription ? 'Yes' : 'No',
+      'Subscription Plan': church.subscriptionPlan || 'None',
+      'Last Activity': church.lastActivity
+    }));
+    exportToCSV(data, 'church_analytics', Object.keys(data[0]));
+  };
+
+  const exportEngagementCSV = () => {
+    if (!engagementAnalytics) return;
+    const data = engagementAnalytics.map(engagement => ({
+      'Period': engagement.period,
+      'Active Users': engagement.activeUsers,
+      'New Registrations': engagement.newRegistrations,
+      'Event Registrations': engagement.eventRegistrations,
+      'Chat Messages': engagement.chatMessages,
+      'Prayer Requests': engagement.prayerRequests,
+      'Donations': engagement.donations
+    }));
+    exportToCSV(data, 'engagement_analytics', Object.keys(data[0]));
+  };
+
+  // Analytics Dashboard
+  const renderReportsAndAnalytics = () => {
+    return (
+      <div className="space-y-6">
+        {/* Analytics Header */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-3xl font-bold tracking-tight">Reports & Analytics</h2>
+            <p className="text-muted-foreground">
+              Comprehensive insights into platform performance, user engagement, and revenue metrics
+            </p>
+          </div>
+          
+          {/* Date Range Filter */}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <CalendarIcon className="w-4 h-4" />
+              <Input
+                type="date"
+                value={analyticsDateRange.startDate}
+                onChange={(e) => setAnalyticsDateRange(prev => ({ ...prev, startDate: e.target.value }))}
+                className="w-40"
+                data-testid="input-analytics-start-date"
+              />
+              <span className="text-sm text-muted-foreground">to</span>
+              <Input
+                type="date"
+                value={analyticsDateRange.endDate}
+                onChange={(e) => setAnalyticsDateRange(prev => ({ ...prev, endDate: e.target.value }))}
+                className="w-40"
+                data-testid="input-analytics-end-date"
+              />
+            </div>
+            <Button variant="outline" onClick={() => queryClient.invalidateQueries({ queryKey: ['/api/super-admin/analytics'] })}>
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {/* Overview Metrics */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {overviewLoading ? (
+            Array.from({ length: 8 }).map((_, i) => (
+              <Card key={i}>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-4 w-4" />
+                </CardHeader>
+                <CardContent>
+                  <Skeleton className="h-8 w-16 mb-2" />
+                  <Skeleton className="h-3 w-20" />
+                </CardContent>
+              </Card>
+            ))
+          ) : analyticsOverview ? (
+            <>
+              <Card data-testid="metric-total-churches">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Total Churches</span>
+                  <Building2 className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{analyticsOverview.totalChurches}</div>
+                  <p className="text-xs text-muted-foreground">Active organizations</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="metric-total-users">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Total Users</span>
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{analyticsOverview.totalUsers}</div>
+                  <p className="text-xs text-muted-foreground">Platform members</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="metric-total-revenue">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Total Revenue</span>
+                  <DollarSign className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">${parseFloat(analyticsOverview.totalRevenue).toLocaleString()}</div>
+                  <p className="text-xs text-muted-foreground">All-time earnings</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="metric-active-subscriptions">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Active Subscriptions</span>
+                  <CreditCard className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{analyticsOverview.activeSubscriptions}</div>
+                  <p className="text-xs text-muted-foreground">Monthly recurring</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="metric-total-events">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Total Events</span>
+                  <Calendar className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{analyticsOverview.totalEvents}</div>
+                  <p className="text-xs text-muted-foreground">Created events</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="metric-total-donations">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Total Donations</span>
+                  <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{analyticsOverview.totalDonations}</div>
+                  <p className="text-xs text-muted-foreground">Donation count</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="metric-total-transactions">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Total Transactions</span>
+                  <Activity className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{analyticsOverview.totalTransactions}</div>
+                  <p className="text-xs text-muted-foreground">Payment transactions</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="metric-avg-event-attendance">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <span className="text-sm font-medium">Avg Event Attendance</span>
+                  <Star className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{analyticsOverview.averageEventAttendance}</div>
+                  <p className="text-xs text-muted-foreground">Per event</p>
+                </CardContent>
+              </Card>
+            </>
+          ) : (
+            <div className="col-span-full text-center py-8 text-muted-foreground">
+              Failed to load overview metrics
+            </div>
+          )}
+        </div>
+
+        {/* Charts Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Revenue Chart */}
+          <Card data-testid="chart-revenue">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BarChart3 className="w-5 h-5" />
+                Revenue Analytics
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {revenueLoading ? (
+                <Skeleton className="h-80 w-full" />
+              ) : revenueAnalytics && revenueAnalytics.length > 0 ? (
+                <ChartContainer
+                  config={{
+                    donations: { label: "Donations", color: chartColors.blue },
+                    eventTickets: { label: "Event Tickets", color: chartColors.green },
+                    subscriptions: { label: "Subscriptions", color: chartColors.orange },
+                    products: { label: "Products", color: chartColors.purple }
+                  }}
+                  className="h-80"
+                >
+                  <AreaChart data={revenueAnalytics}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" />
+                    <YAxis />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <ChartLegend content={<ChartLegendContent />} />
+                    <Area type="monotone" dataKey="donations" stackId="1" stroke={chartColors.blue} fill={chartColors.blue} fillOpacity={0.6} />
+                    <Area type="monotone" dataKey="eventTickets" stackId="1" stroke={chartColors.green} fill={chartColors.green} fillOpacity={0.6} />
+                    <Area type="monotone" dataKey="subscriptions" stackId="1" stroke={chartColors.orange} fill={chartColors.orange} fillOpacity={0.6} />
+                    <Area type="monotone" dataKey="products" stackId="1" stroke={chartColors.purple} fill={chartColors.purple} fillOpacity={0.6} />
+                  </AreaChart>
+                </ChartContainer>
+              ) : (
+                <div className="h-80 flex items-center justify-center text-muted-foreground">
+                  No revenue data available for the selected date range
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* User Engagement Chart */}
+          <Card data-testid="chart-engagement">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Activity className="w-5 h-5" />
+                User Engagement
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {engagementLoading ? (
+                <Skeleton className="h-80 w-full" />
+              ) : engagementAnalytics && engagementAnalytics.length > 0 ? (
+                <ChartContainer
+                  config={{
+                    activeUsers: { label: "Active Users", color: chartColors.blue },
+                    newRegistrations: { label: "New Registrations", color: chartColors.green },
+                    eventRegistrations: { label: "Event Registrations", color: chartColors.orange },
+                    donations: { label: "Donations", color: chartColors.purple }
+                  }}
+                  className="h-80"
+                >
+                  <LineChart data={engagementAnalytics}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="period" />
+                    <YAxis />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <ChartLegend content={<ChartLegendContent />} />
+                    <Line type="monotone" dataKey="activeUsers" stroke={chartColors.blue} strokeWidth={2} />
+                    <Line type="monotone" dataKey="newRegistrations" stroke={chartColors.green} strokeWidth={2} />
+                    <Line type="monotone" dataKey="eventRegistrations" stroke={chartColors.orange} strokeWidth={2} />
+                    <Line type="monotone" dataKey="donations" stroke={chartColors.purple} strokeWidth={2} />
+                  </LineChart>
+                </ChartContainer>
+              ) : (
+                <div className="h-80 flex items-center justify-center text-muted-foreground">
+                  No engagement data available for the selected date range
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Church Analytics & Popular Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Top Churches */}
+          <Card data-testid="table-church-analytics">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Building2 className="w-5 h-5" />
+                Church Performance
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {churchAnalyticsLoading ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : churchAnalytics && churchAnalytics.length > 0 ? (
+                <div className="space-y-4">
+                  {churchAnalytics.slice(0, 10).map((church) => (
+                    <div key={church.churchId} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                      <div className="flex-1">
+                        <div className="font-medium">{church.churchName}</div>
+                        <div className="text-sm text-muted-foreground">
+                          {church.memberCount} members • {church.eventCount} events • ${parseFloat(church.totalDonations).toLocaleString()} donations
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {church.activeSubscription && (
+                          <Badge variant="secondary" className="text-xs">
+                            {church.subscriptionPlan || 'Active'}
+                          </Badge>
+                        )}
+                        <div className="text-right">
+                          <div className="text-sm font-medium text-green-600">
+                            ${parseFloat(church.totalDonations).toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  No church data available
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Popular Content */}
+          <Card data-testid="table-popular-content">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <TrendingUp className="w-5 h-5" />
+                Popular Content
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {popularContentLoading ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : popularContent && popularContent.length > 0 ? (
+                <div className="space-y-4">
+                  {popularContent.slice(0, 8).map((content) => (
+                    <div key={content.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                      <div className="flex-1">
+                        <div className="font-medium">{content.title}</div>
+                        <div className="text-sm text-muted-foreground">
+                          {content.churchName}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="text-xs">
+                          {content.type}
+                        </Badge>
+                        <div className="text-right">
+                          <div className="text-sm font-medium">
+                            {content.interactions} interactions
+                          </div>
+                          {content.revenue && (
+                            <div className="text-xs text-green-600">
+                              ${parseFloat(content.revenue).toLocaleString()}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  No popular content data available
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Export Options */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Download className="w-5 h-5" />
+              Export Reports
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-3">
+              <Button variant="outline" onClick={exportOverviewCSV} data-testid="button-export-overview">
+                <Download className="w-4 h-4 mr-2" />
+                Export Overview (CSV)
+              </Button>
+              <Button variant="outline" onClick={exportRevenueCSV} data-testid="button-export-revenue">
+                <Download className="w-4 h-4 mr-2" />
+                Export Revenue (CSV)
+              </Button>
+              <Button variant="outline" onClick={exportChurchesCSV} data-testid="button-export-churches">
+                <Download className="w-4 h-4 mr-2" />
+                Export Churches (CSV)
+              </Button>
+              <Button variant="outline" onClick={exportEngagementCSV} data-testid="button-export-engagement">
+                <Download className="w-4 h-4 mr-2" />
+                Export Engagement (CSV)
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  };
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
@@ -3932,7 +4443,7 @@ export default function SuperAdminDashboard() {
       case 'announcements':
         return renderPlaceholder('Announcements', 'Send global platform announcements to all users or specific churches');
       case 'reports':
-        return renderPlaceholder('Reports & Analytics', 'Graphs, charts, exportable reports of sales, donations, subscriptions');
+        return renderReportsAndAnalytics();
       case 'security':
         return renderPlaceholder('Security & Logs', 'User activity logs, audit trails, fraud detection alerts');
       case 'system-tools':

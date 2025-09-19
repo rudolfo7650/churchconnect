@@ -1768,6 +1768,75 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Analytics routes (Super Admin only)
+
+  // GET /api/super-admin/analytics/overview - Get platform overview analytics
+  app.get('/api/super-admin/analytics/overview', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const overview = await storage.getAnalyticsOverview();
+      res.json(overview);
+    } catch (error) {
+      console.error('Get analytics overview error:', error);
+      res.status(500).json({ message: 'Failed to get analytics overview' });
+    }
+  });
+
+  // GET /api/super-admin/analytics/churches - Get church analytics data
+  app.get('/api/super-admin/analytics/churches', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const churchAnalytics = await storage.getChurchAnalytics();
+      res.json(churchAnalytics);
+    } catch (error) {
+      console.error('Get church analytics error:', error);
+      res.status(500).json({ message: 'Failed to get church analytics' });
+    }
+  });
+
+  // GET /api/super-admin/analytics/revenue - Get revenue analytics with date range
+  app.get('/api/super-admin/analytics/revenue', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { startDate, endDate } = req.query;
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ message: 'Start date and end date are required' });
+      }
+
+      const revenueAnalytics = await storage.getRevenueAnalytics(startDate as string, endDate as string);
+      res.json(revenueAnalytics);
+    } catch (error) {
+      console.error('Get revenue analytics error:', error);
+      res.status(500).json({ message: 'Failed to get revenue analytics' });
+    }
+  });
+
+  // GET /api/super-admin/analytics/engagement - Get user engagement analytics
+  app.get('/api/super-admin/analytics/engagement', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { startDate, endDate } = req.query;
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ message: 'Start date and end date are required' });
+      }
+
+      const engagementAnalytics = await storage.getUserEngagementAnalytics(startDate as string, endDate as string);
+      res.json(engagementAnalytics);
+    } catch (error) {
+      console.error('Get engagement analytics error:', error);
+      res.status(500).json({ message: 'Failed to get engagement analytics' });
+    }
+  });
+
+  // GET /api/super-admin/analytics/popular-content - Get popular content analytics
+  app.get('/api/super-admin/analytics/popular-content', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const popularContent = await storage.getPopularContent();
+      res.json(popularContent);
+    } catch (error) {
+      console.error('Get popular content analytics error:', error);
+      res.status(500).json({ message: 'Failed to get popular content analytics' });
+    }
+  });
+
   // Payment provider management routes (Super Admin only)
   
   // GET /api/super-admin/payment-providers - Get all payment providers

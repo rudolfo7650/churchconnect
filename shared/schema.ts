@@ -802,3 +802,59 @@ export const selectPlatformSettingsSchema = createSelectSchema(platformSettings)
 
 export type PlatformSettings = typeof platformSettings.$inferSelect;
 export type InsertPlatformSettings = z.infer<typeof insertPlatformSettingsSchema>;
+
+// Analytics Types
+export interface AnalyticsOverview {
+  totalChurches: number;
+  totalUsers: number;
+  totalEvents: number;
+  totalDonations: number;
+  totalRevenue: string;
+  activeSubscriptions: number;
+  totalTransactions: number;
+  averageEventAttendance: number;
+}
+
+export interface ChurchAnalytics {
+  churchId: string;
+  churchName: string;
+  memberCount: number;
+  eventCount: number;
+  totalDonations: string;
+  activeSubscription: boolean;
+  lastActivity: string;
+  subscriptionPlan?: string;
+}
+
+export interface RevenueAnalytics {
+  date: string;
+  donations: string;
+  eventTickets: string;
+  subscriptions: string;
+  products: string;
+  total: string;
+}
+
+export interface UserEngagementAnalytics {
+  period: string;
+  activeUsers: number;
+  newRegistrations: number;
+  eventRegistrations: number;
+  chatMessages: number;
+  prayerRequests: number;
+  donations: number;
+}
+
+export interface PopularContent {
+  type: 'event' | 'product' | 'stream' | 'announcement';
+  id: string;
+  title: string;
+  interactions: number;
+  revenue?: string;
+  churchName: string;
+}
+
+export interface DateRangeFilter {
+  startDate: string;
+  endDate: string;
+}

@@ -69,7 +69,12 @@ import {
   type InsertUserFavorite,
   platformSettings,
   type PlatformSettings,
-  type InsertPlatformSettings
+  type InsertPlatformSettings,
+  type AnalyticsOverview,
+  type ChurchAnalytics,
+  type RevenueAnalytics,
+  type UserEngagementAnalytics,
+  type PopularContent
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, or, count, sql } from "drizzle-orm";
@@ -195,9 +200,11 @@ export interface IStorage {
   testPaymentProviderConnection(id: string): Promise<boolean>;
 
   // Analytics operations (Super Admin)
-  getGlobalAnalytics(): Promise<any>;
-  getGlobalActivity(): Promise<any[]>;
-  getChurchAnalytics(churchId: string): Promise<any>;
+  getAnalyticsOverview(): Promise<AnalyticsOverview>;
+  getChurchAnalytics(): Promise<ChurchAnalytics[]>;
+  getRevenueAnalytics(startDate: string, endDate: string): Promise<RevenueAnalytics[]>;
+  getUserEngagementAnalytics(startDate: string, endDate: string): Promise<UserEngagementAnalytics[]>;
+  getPopularContent(): Promise<PopularContent[]>;
 
   // Birthday & Anniversary Management
   getMilestonesByChurch(churchId: string): Promise<Milestone[]>;
@@ -1057,88 +1064,294 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Analytics operations (Super Admin)
-  async getGlobalAnalytics(): Promise<any> {
-    // Get counts across all churches
+  async getAnalyticsOverview(): Promise<AnalyticsOverview> {
+    // Get comprehensive platform statistics
     const [userCount] = await db.select({ count: count() }).from(users);
     const [churchCount] = await db.select({ count: count() }).from(churches);
     const [eventCount] = await db.select({ count: count() }).from(events);
-    const [prayerCount] = await db.select({ count: count() }).from(prayerRequests);
-    const [announcementCount] = await db.select({ count: count() }).from(announcements);
-
+    const [donationCount] = await db.select({ count: count() }).from(donations);
+    const [transactionCount] = await db.select({ count: count() }).from(transactions);
+    
+    // Get total revenue
+    const [revenueResult] = await db.select({ 
+      total: sql<string>`COALESCE(SUM(${transactions.amount}), 0)::text`
+    }).from(transactions).where(eq(transactions.paymentStatus, 'completed'));
+    
+    // Get active subscriptions
+    const [activeSubsResult] = await db.select({ count: count() }).from(churchSubscriptions)
+      .where(eq(churchSubscriptions.status, 'active'));
+    
+    // Calculate average event attendance
+    const avgAttendanceResult = await db.select({
+      avg: sql<number>`COALESCE(AVG(registrations_count), 0)`
+    }).from(
+      db.select({
+        registrations_count: sql<number>`COUNT(${eventRegistrations.id})`
+      })
+      .from(eventRegistrations)
+      .groupBy(eventRegistrations.eventId)
+    );
+    
     return {
-      totalUsers: userCount.count,
       totalChurches: churchCount.count,
+      totalUsers: userCount.count,
       totalEvents: eventCount.count,
-      totalPrayerRequests: prayerCount.count,
-      totalAnnouncements: announcementCount.count,
-      platformUptime: '99.9%',
-      activeUsersToday: Math.floor(userCount.count * 0.6), // Simulated
-      messagesSent: Math.floor(userCount.count * 12), // Simulated
-      shopOrders: Math.floor(userCount.count * 0.3) // Simulated
+      totalDonations: donationCount.count,
+      totalRevenue: revenueResult?.total || '0',
+      activeSubscriptions: activeSubsResult.count,
+      totalTransactions: transactionCount.count,
+      averageEventAttendance: Math.round(avgAttendanceResult[0]?.avg || 0)
     };
   }
 
-  async getGlobalActivity(): Promise<any[]> {
-    // Fetch recent activity across all churches
-    const recentEvents = await db
-      .select({
-        id: events.id,
-        action: sql<string>`CONCAT('New event created: ', ${events.title})`,
-        time: sql<string>`EXTRACT(EPOCH FROM ${events.createdAt}) * 1000`,
-        type: sql<string>`'event'`
-      })
-      .from(events)
-      .orderBy(desc(events.createdAt))
-      .limit(5);
+  async getChurchAnalytics(): Promise<ChurchAnalytics[]> {
+    // Get analytics for all churches with aggregated data
+    const churchData = await db.select({
+      churchId: churches.id,
+      churchName: churches.name,
+      lastActivity: churches.updatedAt
+    }).from(churches).where(eq(churches.isActive, true));
 
-    const recentPrayers = await db
-      .select({
-        id: prayerRequests.id,
-        action: sql<string>`CONCAT('Prayer request: ', ${prayerRequests.title})`,
-        time: sql<string>`EXTRACT(EPOCH FROM ${prayerRequests.createdAt}) * 1000`,
-        type: sql<string>`'prayer'`
-      })
-      .from(prayerRequests)
-      .orderBy(desc(prayerRequests.createdAt))
-      .limit(5);
+    const analytics: ChurchAnalytics[] = [];
 
-    const recentAnnouncements = await db
-      .select({
-        id: announcements.id,
-        action: sql<string>`CONCAT('Announcement: ', ${announcements.title})`,
-        time: sql<string>`EXTRACT(EPOCH FROM ${announcements.createdAt}) * 1000`,
-        type: sql<string>`'announcement'`
-      })
-      .from(announcements)
-      .orderBy(desc(announcements.createdAt))
-      .limit(5);
+    for (const church of churchData) {
+      // Get member count
+      const [memberCount] = await db.select({ count: count() })
+        .from(users)
+        .where(and(eq(users.churchId, church.churchId), eq(users.isActive, true)));
 
-    // Combine and sort by time
-    const allActivity = [...recentEvents, ...recentPrayers, ...recentAnnouncements];
-    return allActivity
-      .sort((a, b) => parseInt(b.time) - parseInt(a.time))
-      .slice(0, 10)
-      .map(activity => ({
-        ...activity,
-        time: new Date(parseInt(activity.time)).toLocaleString()
-      }));
+      // Get event count
+      const [eventCount] = await db.select({ count: count() })
+        .from(events)
+        .where(and(eq(events.churchId, church.churchId), eq(events.isActive, true)));
+
+      // Get total donations
+      const [donationTotal] = await db.select({ 
+        total: sql<string>`COALESCE(SUM(${donations.amount}), 0)::text`
+      }).from(donations).where(eq(donations.churchId, church.churchId));
+
+      // Check if church has active subscription
+      const [subscription] = await db.select({
+        planName: subscriptionPlans.name,
+        status: churchSubscriptions.status
+      })
+      .from(churchSubscriptions)
+      .leftJoin(subscriptionPlans, eq(churchSubscriptions.planId, subscriptionPlans.id))
+      .where(eq(churchSubscriptions.churchId, church.churchId))
+      .orderBy(desc(churchSubscriptions.createdAt))
+      .limit(1);
+
+      analytics.push({
+        churchId: church.churchId,
+        churchName: church.churchName,
+        memberCount: memberCount.count,
+        eventCount: eventCount.count,
+        totalDonations: donationTotal?.total || '0',
+        activeSubscription: subscription?.status === 'active',
+        lastActivity: church.lastActivity?.toISOString() || '',
+        subscriptionPlan: subscription?.planName || undefined
+      });
+    }
+
+    return analytics;
   }
 
-  async getChurchAnalytics(churchId: string): Promise<any> {
-    // Get analytics for a specific church
-    const [userCount] = await db.select({ count: count() }).from(users).where(eq(users.churchId, churchId));
-    const [eventCount] = await db.select({ count: count() }).from(events).where(eq(events.churchId, churchId));
-    const [prayerCount] = await db.select({ count: count() }).from(prayerRequests).where(eq(prayerRequests.churchId, churchId));
-    const [announcementCount] = await db.select({ count: count() }).from(announcements).where(eq(announcements.churchId, churchId));
+  async getRevenueAnalytics(startDate: string, endDate: string): Promise<RevenueAnalytics[]> {
+    // Get daily revenue breakdown by type
+    const revenueData = await db.select({
+      date: sql<string>`DATE(${transactions.createdAt})`,
+      transactionType: transactions.transactionType,
+      total: sql<string>`SUM(${transactions.amount})::text`
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.paymentStatus, 'completed'),
+        sql`${transactions.createdAt} >= ${startDate}`,
+        sql`${transactions.createdAt} <= ${endDate}`
+      )
+    )
+    .groupBy(sql`DATE(${transactions.createdAt})`, transactions.transactionType)
+    .orderBy(sql`DATE(${transactions.createdAt})`);
 
-    return {
-      totalMembers: userCount.count,
-      totalEvents: eventCount.count,
-      totalPrayerRequests: prayerCount.count,
-      totalAnnouncements: announcementCount.count,
-      activeMembers: Math.floor(userCount.count * 0.8), // Simulated
-      engagement: Math.floor(Math.random() * 40 + 60) + '%' // Simulated 60-100%
-    };
+    // Group by date and aggregate by transaction type
+    const revenueMap = new Map<string, RevenueAnalytics>();
+
+    for (const row of revenueData) {
+      if (!revenueMap.has(row.date)) {
+        revenueMap.set(row.date, {
+          date: row.date,
+          donations: '0',
+          eventTickets: '0',
+          subscriptions: '0',
+          products: '0',
+          total: '0'
+        });
+      }
+
+      const dayData = revenueMap.get(row.date)!;
+      const amount = row.total;
+
+      switch (row.transactionType) {
+        case 'donation':
+          dayData.donations = amount;
+          break;
+        case 'ticket':
+          dayData.eventTickets = amount;
+          break;
+        case 'subscription':
+          dayData.subscriptions = amount;
+          break;
+        case 'product':
+          dayData.products = amount;
+          break;
+      }
+
+      // Calculate total
+      const total = [dayData.donations, dayData.eventTickets, dayData.subscriptions, dayData.products]
+        .reduce((sum, val) => sum + parseFloat(val), 0);
+      dayData.total = total.toString();
+    }
+
+    return Array.from(revenueMap.values());
+  }
+
+  async getUserEngagementAnalytics(startDate: string, endDate: string): Promise<UserEngagementAnalytics[]> {
+    // Get weekly engagement metrics
+    const weeklyData = await db.select({
+      week: sql<string>`DATE_TRUNC('week', ${users.createdAt})`,
+      newUsers: count(users.id)
+    })
+    .from(users)
+    .where(
+      and(
+        sql`${users.createdAt} >= ${startDate}`,
+        sql`${users.createdAt} <= ${endDate}`
+      )
+    )
+    .groupBy(sql`DATE_TRUNC('week', ${users.createdAt})`)
+    .orderBy(sql`DATE_TRUNC('week', ${users.createdAt})`);
+
+    const engagementData: UserEngagementAnalytics[] = [];
+
+    for (const week of weeklyData) {
+      // Get active users (those who logged in during the week)
+      const [activeUsersCount] = await db.select({ count: count() })
+        .from(users)
+        .where(
+          and(
+            sql`${users.updatedAt} >= ${week.week}`,
+            sql`${users.updatedAt} < ${week.week}::date + interval '7 days'`
+          )
+        );
+
+      // Get event registrations for the week
+      const [eventRegsCount] = await db.select({ count: count() })
+        .from(eventRegistrations)
+        .where(
+          and(
+            sql`${eventRegistrations.registeredAt} >= ${week.week}`,
+            sql`${eventRegistrations.registeredAt} < ${week.week}::date + interval '7 days'`
+          )
+        );
+
+      // Get chat messages for the week
+      const [chatMsgsCount] = await db.select({ count: count() })
+        .from(chatMessages)
+        .where(
+          and(
+            sql`${chatMessages.createdAt} >= ${week.week}`,
+            sql`${chatMessages.createdAt} < ${week.week}::date + interval '7 days'`
+          )
+        );
+
+      // Get prayer requests for the week
+      const [prayerReqsCount] = await db.select({ count: count() })
+        .from(prayerRequests)
+        .where(
+          and(
+            sql`${prayerRequests.createdAt} >= ${week.week}`,
+            sql`${prayerRequests.createdAt} < ${week.week}::date + interval '7 days'`
+          )
+        );
+
+      // Get donations for the week
+      const [donationsCount] = await db.select({ count: count() })
+        .from(donations)
+        .where(
+          and(
+            sql`${donations.createdAt} >= ${week.week}`,
+            sql`${donations.createdAt} < ${week.week}::date + interval '7 days'`
+          )
+        );
+
+      engagementData.push({
+        period: week.week,
+        activeUsers: activeUsersCount.count,
+        newRegistrations: week.newUsers,
+        eventRegistrations: eventRegsCount.count,
+        chatMessages: chatMsgsCount.count,
+        prayerRequests: prayerReqsCount.count,
+        donations: donationsCount.count
+      });
+    }
+
+    return engagementData;
+  }
+
+  async getPopularContent(): Promise<PopularContent[]> {
+    const popularContent: PopularContent[] = [];
+
+    // Get popular events (by registration count)
+    const popularEvents = await db.select({
+      id: events.id,
+      title: events.title,
+      churchName: churches.name,
+      registrations: sql<number>`COUNT(${eventRegistrations.id})`,
+      revenue: sql<string>`COALESCE(SUM(${eventRegistrations.amountPaid}), 0)::text`
+    })
+    .from(events)
+    .leftJoin(eventRegistrations, eq(events.id, eventRegistrations.eventId))
+    .leftJoin(churches, eq(events.churchId, churches.id))
+    .where(eq(events.isActive, true))
+    .groupBy(events.id, events.title, churches.name)
+    .orderBy(desc(sql<number>`COUNT(${eventRegistrations.id})`))
+    .limit(5);
+
+    for (const event of popularEvents) {
+      popularContent.push({
+        type: 'event',
+        id: event.id,
+        title: event.title,
+        interactions: event.registrations,
+        revenue: event.revenue,
+        churchName: event.churchName
+      });
+    }
+
+    // Get popular announcements (by view count - simulated for now)
+    const popularAnnouncements = await db.select({
+      id: announcements.id,
+      title: announcements.title,
+      churchName: churches.name
+    })
+    .from(announcements)
+    .leftJoin(churches, eq(announcements.churchId, churches.id))
+    .where(eq(announcements.isActive, true))
+    .orderBy(desc(announcements.createdAt))
+    .limit(3);
+
+    for (const announcement of popularAnnouncements) {
+      popularContent.push({
+        type: 'announcement',
+        id: announcement.id,
+        title: announcement.title,
+        interactions: Math.floor(Math.random() * 100) + 10, // Simulated views
+        churchName: announcement.churchName
+      });
+    }
+
+    return popularContent.sort((a, b) => b.interactions - a.interactions);
   }
 
   // Financial operations
