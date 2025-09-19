@@ -1719,9 +1719,40 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     try {
       const { insertPlatformSettingsSchema } = await import('@shared/schema');
       
-      // Allow partial updates by making all fields optional
-      const partialSchema = insertPlatformSettingsSchema.partial();
-      const validatedData = partialSchema.parse(req.body);
+      // Create a partial schema that allows optional fields for partial updates
+      // We'll validate each field that is present in the request body
+      const requestFields = Object.keys(req.body);
+      const partialData: any = {};
+      
+      // Only validate and include fields that are present in the request
+      for (const field of requestFields) {
+        partialData[field] = req.body[field];
+      }
+      
+      // Use the insert schema to validate, but allow partial data
+      // We'll catch validation errors for missing required fields
+      let validatedData;
+      try {
+        validatedData = insertPlatformSettingsSchema.parse(partialData);
+      } catch (validationError: any) {
+        // For partial updates, we'll ignore missing field errors
+        // but still validate the fields that are present
+        if (validationError.name === 'ZodError') {
+          // Filter out "required" errors and only keep format/type errors
+          const nonRequiredErrors = validationError.errors.filter((err: any) => 
+            err.code !== 'invalid_type' || err.message !== 'Required'
+          );
+          
+          if (nonRequiredErrors.length > 0) {
+            return res.status(400).json({ 
+              message: 'Invalid platform settings data', 
+              errors: nonRequiredErrors 
+            });
+          }
+        }
+        // If all errors were "required" field errors, use the partial data as-is
+        validatedData = partialData;
+      }
 
       const updatedSettings = await storage.updatePlatformSettings(validatedData);
       res.json(updatedSettings);

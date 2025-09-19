@@ -142,6 +142,93 @@ export default function SuperAdminDashboard() {
     isRead: boolean;
   }>>([]);
 
+  // Platform Settings hooks - moved here to avoid conditional hook calls
+  const { data: platformSettings, isLoading: platformSettingsLoading, error: platformSettingsError } = useQuery<PlatformSettings>({
+    queryKey: ['/api/super-admin/platform-settings'],
+    enabled: true,
+  });
+
+  const platformSettingsForm = useForm<InsertPlatformSettings>({
+    resolver: zodResolver(insertPlatformSettingsSchema),
+    defaultValues: {
+      maintenanceEnabled: false,
+      maintenanceStartTime: '',
+      maintenanceEndTime: '',
+      maintenanceMessage: '',
+      whitelistIps: [],
+      currency: 'USD',
+      commissionRate: '5.00',
+      transactionFee: '0.30',
+      minDonationAmount: '1.00',
+      platformName: 'ChurchConnect',
+      platformLogo: '',
+      primaryColor: '#1f2937',
+      secondaryColor: '#4b5563',
+      accentColor: '#3b82f6',
+      font: 'Inter',
+      timezone: 'America/New_York',
+      platformDescription: '',
+      welcomeEmailSubject: 'Welcome to {{platform_name}}!',
+      welcomeEmailBody: 'Dear {{user_name}},\n\nWelcome to {{platform_name}}! We\'re excited to have you join our community.\n\nBest regards,\n{{platform_name}} Team',
+      resetEmailSubject: 'Reset Your Password - {{platform_name}}',
+      resetEmailBody: 'Dear {{user_name}},\n\nYou\'ve requested to reset your password. Click the link below to create a new password:\n\n{{reset_link}}\n\nIf you didn\'t request this, please ignore this email.',
+      notificationEmailSubject: '{{platform_name}} Notification',
+      notificationEmailBody: 'Dear {{user_name}},\n\nYou have a new notification from {{platform_name}}.\n\n{{notification_content}}\n\nBest regards,\n{{platform_name}} Team'
+    }
+  });
+
+  const updatePlatformSettingsMutation = useMutation({
+    mutationFn: async (data: Partial<InsertPlatformSettings>) => {
+      // Convert datetime-local strings back to ISO format and process arrays
+      const processedData = {
+        ...data,
+        maintenanceStartTime: data.maintenanceStartTime ? new Date(data.maintenanceStartTime).toISOString() : undefined,
+        maintenanceEndTime: data.maintenanceEndTime ? new Date(data.maintenanceEndTime).toISOString() : undefined,
+        whitelistIps: typeof data.whitelistIps === 'string' 
+          ? (data.whitelistIps as string).split('\n').filter((ip: string) => ip.trim())
+          : data.whitelistIps
+      };
+      return apiRequest('PATCH', '/api/super-admin/platform-settings', processedData);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/super-admin/platform-settings'] });
+      toast({
+        title: "Success",
+        description: "Platform settings updated successfully!"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update platform settings",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Update platform settings form when data is loaded
+  useEffect(() => {
+    if (platformSettings) {
+      // Convert dates to datetime-local format and handle null values
+      const formValues: any = {
+        ...platformSettings,
+        maintenanceEnabled: platformSettings.maintenanceEnabled || false,
+        maintenanceMessage: platformSettings.maintenanceMessage || '',
+        currency: platformSettings.currency || 'USD',
+        platformLogo: platformSettings.platformLogo || '',
+        platformDescription: platformSettings.platformDescription || '',
+        maintenanceStartTime: platformSettings.maintenanceStartTime 
+          ? new Date(platformSettings.maintenanceStartTime).toISOString().slice(0, 16)
+          : '',
+        maintenanceEndTime: platformSettings.maintenanceEndTime 
+          ? new Date(platformSettings.maintenanceEndTime).toISOString().slice(0, 16)
+          : '',
+        whitelistIps: platformSettings.whitelistIps || []
+      };
+      platformSettingsForm.reset(formValues);
+    }
+  }, [platformSettings, platformSettingsForm]);
+
   // Add Church form
   const form = useForm<InsertChurch>({
     resolver: zodResolver(insertChurchSchema),
@@ -2924,95 +3011,11 @@ export default function SuperAdminDashboard() {
       { id: 'email-templates', label: 'Email Templates', icon: FileText }
     ];
 
-    // Query to load platform settings
-    const { data: settings, isLoading: settingsLoading, error: settingsError } = useQuery<PlatformSettings>({
-      queryKey: ['/api/super-admin/platform-settings'],
-      enabled: true,
-    });
-
-    // Form for platform settings
-    const form = useForm<InsertPlatformSettings>({
-      resolver: zodResolver(insertPlatformSettingsSchema),
-      defaultValues: {
-        maintenanceEnabled: false,
-        maintenanceStartTime: '',
-        maintenanceEndTime: '',
-        maintenanceMessage: '',
-        whitelistIps: [],
-        currency: 'USD',
-        commissionRate: '5.00',
-        transactionFee: '0.30',
-        minDonationAmount: '1.00',
-        platformName: 'ChurchConnect',
-        platformLogo: '',
-        primaryColor: '#1f2937',
-        secondaryColor: '#4b5563',
-        accentColor: '#3b82f6',
-        font: 'Inter',
-        timezone: 'America/New_York',
-        platformDescription: '',
-        welcomeEmailSubject: 'Welcome to {{platform_name}}!',
-        welcomeEmailBody: 'Dear {{user_name}},\n\nWelcome to {{platform_name}}! We\'re excited to have you join our community.\n\nBest regards,\n{{platform_name}} Team',
-        resetEmailSubject: 'Reset Your Password - {{platform_name}}',
-        resetEmailBody: 'Dear {{user_name}},\n\nYou\'ve requested to reset your password. Click the link below to create a new password:\n\n{{reset_link}}\n\nIf you didn\'t request this, please ignore this email.',
-        notificationEmailSubject: '{{platform_name}} Notification',
-        notificationEmailBody: 'Dear {{user_name}},\n\nYou have a new notification from {{platform_name}}.\n\n{{notification_content}}\n\nBest regards,\n{{platform_name}} Team'
-      }
-    });
-
-    // Update form when settings are loaded
-    useEffect(() => {
-      if (settings) {
-        // Convert dates to datetime-local format
-        const formValues = {
-          ...settings,
-          maintenanceStartTime: settings.maintenanceStartTime 
-            ? new Date(settings.maintenanceStartTime).toISOString().slice(0, 16)
-            : '',
-          maintenanceEndTime: settings.maintenanceEndTime 
-            ? new Date(settings.maintenanceEndTime).toISOString().slice(0, 16)
-            : '',
-          whitelistIps: settings.whitelistIps || []
-        };
-        form.reset(formValues);
-      }
-    }, [settings, form]);
-
-    // Mutation to update platform settings
-    const updateSettingsMutation = useMutation({
-      mutationFn: async (data: Partial<InsertPlatformSettings>) => {
-        // Convert datetime-local strings back to ISO format and process arrays
-        const processedData = {
-          ...data,
-          maintenanceStartTime: data.maintenanceStartTime ? new Date(data.maintenanceStartTime).toISOString() : undefined,
-          maintenanceEndTime: data.maintenanceEndTime ? new Date(data.maintenanceEndTime).toISOString() : undefined,
-          whitelistIps: typeof data.whitelistIps === 'string' 
-            ? data.whitelistIps.split('\n').filter(ip => ip.trim())
-            : data.whitelistIps
-        };
-        return apiRequest('PATCH', '/api/super-admin/platform-settings', processedData);
-      },
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['/api/super-admin/platform-settings'] });
-        toast({
-          title: "Success",
-          description: "Platform settings updated successfully!"
-        });
-      },
-      onError: (error: any) => {
-        toast({
-          title: "Error",
-          description: error.message || "Failed to update platform settings",
-          variant: "destructive"
-        });
-      }
-    });
-
     const onSubmit = (data: InsertPlatformSettings) => {
-      updateSettingsMutation.mutate(data);
+      updatePlatformSettingsMutation.mutate(data);
     };
 
-    if (settingsLoading) {
+    if (platformSettingsLoading) {
       return (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
@@ -3035,7 +3038,7 @@ export default function SuperAdminDashboard() {
       );
     }
 
-    if (settingsError) {
+    if (platformSettingsError) {
       return (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
@@ -3064,8 +3067,8 @@ export default function SuperAdminDashboard() {
       switch (platformSettingsTab) {
         case 'maintenance':
           return (
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)}>
+            <Form {...platformSettingsForm}>
+              <form onSubmit={platformSettingsForm.handleSubmit(onSubmit)}>
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -3075,7 +3078,7 @@ export default function SuperAdminDashboard() {
                   </CardHeader>
                   <CardContent className="space-y-6">
                     <FormField
-                      control={form.control}
+                      control={platformSettingsForm.control}
                       name="maintenanceEnabled"
                       render={({ field }) => (
                         <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
@@ -3089,7 +3092,7 @@ export default function SuperAdminDashboard() {
                           </div>
                           <FormControl>
                             <Switch
-                              checked={field.value}
+                              checked={field.value || false}
                               onCheckedChange={field.onChange}
                               data-testid="switch-platform-maintenance-mode"
                             />
@@ -3136,7 +3139,7 @@ export default function SuperAdminDashboard() {
                     </div>
                     
                     <FormField
-                      control={form.control}
+                      control={platformSettingsForm.control}
                       name="maintenanceMessage"
                       render={({ field }) => (
                         <FormItem>
@@ -3180,10 +3183,10 @@ export default function SuperAdminDashboard() {
                     <div className="flex gap-2">
                       <Button 
                         type="submit" 
-                        disabled={updateSettingsMutation.isPending}
+                        disabled={updatePlatformSettingsMutation.isPending}
                         data-testid="button-save-platform-maintenance"
                       >
-                        {updateSettingsMutation.isPending ? "Saving..." : "Save Maintenance Settings"}
+                        {updatePlatformSettingsMutation.isPending ? "Saving..." : "Save Maintenance Settings"}
                       </Button>
                       <Button variant="outline" type="button" data-testid="button-test-maintenance">
                         Test Maintenance Page
@@ -3466,10 +3469,10 @@ export default function SuperAdminDashboard() {
                   <div className="flex gap-2">
                     <Button 
                       type="submit" 
-                      disabled={updateSettingsMutation.isPending}
+                      disabled={updatePlatformSettingsMutation.isPending}
                       data-testid="button-save-platform-config"
                     >
-                      {updateSettingsMutation.isPending ? "Saving..." : "Save Configuration"}
+                      {updatePlatformSettingsMutation.isPending ? "Saving..." : "Save Configuration"}
                     </Button>
                     <Button 
                       variant="outline" 
@@ -3649,10 +3652,10 @@ export default function SuperAdminDashboard() {
                   <div className="flex gap-2">
                     <Button 
                       type="submit" 
-                      disabled={updateSettingsMutation.isPending}
+                      disabled={updatePlatformSettingsMutation.isPending}
                       data-testid="button-save-email-templates"
                     >
-                      {updateSettingsMutation.isPending ? "Saving..." : "Save Email Templates"}
+                      {updatePlatformSettingsMutation.isPending ? "Saving..." : "Save Email Templates"}
                     </Button>
                   </div>
                 </div>
