@@ -82,7 +82,8 @@ import {
   UserCog,
   UserCheck,
   Lock,
-  LogIn
+  LogIn,
+  Layout
 } from "lucide-react";
 import type { 
   User, 
