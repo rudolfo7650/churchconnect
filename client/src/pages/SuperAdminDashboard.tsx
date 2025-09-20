@@ -128,6 +128,9 @@ export default function SuperAdminDashboard() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   
   // Members management state (now handled by MemberManagement component)
+  const [memberTab, setMemberTab] = useState<MemberTab>('all');
+  const [memberSearchQuery, setMemberSearchQuery] = useState('');
+  const [memberStatusFilter, setMemberStatusFilter] = useState<string>('all');
 
   // Events management state
   const [eventTab, setEventTab] = useState<EventTab>('all');
