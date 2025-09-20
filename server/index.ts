@@ -413,7 +413,8 @@ async function initializeSessionStore(): Promise<void> {
   // Second priority: Try memorystore with enhanced configuration
   try {
     log('Attempting to initialize enhanced memory session store...');
-    const MemoryStore = require('memorystore')(session);
+    const memorystore = await import('memorystore');
+    const MemoryStore = memorystore.default(session);
     sessionStore = new MemoryStore({
       checkPeriod: 86400000, // prune expired entries every 24h
       ttl: sessionTtl,
@@ -698,8 +699,9 @@ app.get('/health', (req: Request, res: Response) => {
           arrayBuffersMB: Math.round(memoryUsage.arrayBuffers / 1024 / 1024 * 100) / 100,
           usagePercent: Math.round((memoryUsage.heapUsed / memoryUsage.heapTotal) * 100),
         },
-        cpu: {
-          loadAverage: process.platform !== 'win32' ? require('os').loadavg() : 'N/A (Windows)',
+        platform: {
+          type: process.platform,
+          arch: process.arch,
         }
       },
       
