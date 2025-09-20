@@ -79,6 +79,12 @@ import {
   userPermissionOverrides,
   type UserPermissionOverride,
   type InsertUserPermissionOverride,
+  automaticReminderConfigs,
+  automaticReminderExecutions,
+  type AutomaticReminderConfig,
+  type InsertAutomaticReminderConfig,
+  type AutomaticReminderExecution,
+  type InsertAutomaticReminderExecution,
   type AnalyticsOverview,
   type ChurchAnalytics,
   type RevenueAnalytics,
@@ -229,6 +235,22 @@ export interface IStorage {
   deletePaymentReminder(id: string): Promise<void>;
   markReminderSent(id: string, type: 'email' | 'sms'): Promise<PaymentReminder>;
   getOverduePaymentReminders(churchId?: string): Promise<PaymentReminder[]>;
+
+  // Automatic reminder configuration operations
+  getAllAutomaticReminderConfigs(): Promise<AutomaticReminderConfig[]>;
+  getAutomaticReminderConfigsByChurch(churchId: string): Promise<AutomaticReminderConfig[]>;
+  getAutomaticReminderConfig(id: string): Promise<AutomaticReminderConfig | undefined>;
+  createAutomaticReminderConfig(config: InsertAutomaticReminderConfig): Promise<AutomaticReminderConfig>;
+  updateAutomaticReminderConfig(id: string, updates: Partial<InsertAutomaticReminderConfig>): Promise<AutomaticReminderConfig>;
+  deleteAutomaticReminderConfig(id: string): Promise<void>;
+  toggleAutomaticReminderConfig(id: string, isEnabled: boolean): Promise<AutomaticReminderConfig>;
+
+  // Automatic reminder execution operations
+  getAllAutomaticReminderExecutions(): Promise<AutomaticReminderExecution[]>;
+  getAutomaticReminderExecutionsByConfig(configId: string): Promise<AutomaticReminderExecution[]>;
+  getAutomaticReminderExecution(id: string): Promise<AutomaticReminderExecution | undefined>;
+  createAutomaticReminderExecution(execution: InsertAutomaticReminderExecution): Promise<AutomaticReminderExecution>;
+  updateAutomaticReminderExecution(id: string, updates: Partial<InsertAutomaticReminderExecution>): Promise<AutomaticReminderExecution>;
 
   // Analytics operations (Super Admin)
   getAnalyticsOverview(): Promise<AnalyticsOverview>;

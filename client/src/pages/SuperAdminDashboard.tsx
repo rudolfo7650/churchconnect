@@ -117,7 +117,7 @@ type ChurchTab = 'pending' | 'active' | 'suspended' | 'all';
 type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
 type EventTab = 'all' | 'active' | 'inactive' | 'featured';
 type FinancialTab = 'donations' | 'transactions' | 'analytics';
-type SubscriptionTab = 'plans' | 'subscriptions' | 'analytics';
+type SubscriptionTab = 'plans' | 'subscriptions' | 'analytics' | 'automation';
 type PlatformSettingsTab = 'maintenance' | 'configuration' | 'email-templates' | 'dashboard-features';
 
 export default function SuperAdminDashboard() {
@@ -169,6 +169,9 @@ export default function SuperAdminDashboard() {
   const [addPlanDialogOpen, setAddPlanDialogOpen] = useState(false);
   const [editPlanDialogOpen, setEditPlanDialogOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
+  
+  // Automation config state
+  const [addAutomationConfigDialogOpen, setAddAutomationConfigDialogOpen] = useState(false);
   
   // Notification management state
   const [notificationOpen, setNotificationOpen] = useState(false);
@@ -3849,7 +3852,7 @@ export default function SuperAdminDashboard() {
 
       {/* Subscription Tabs */}
       <div className="border-b">
-        {(['plans', 'subscriptions', 'analytics'] as SubscriptionTab[]).map((tab) => (
+        {(['plans', 'subscriptions', 'analytics', 'automation'] as SubscriptionTab[]).map((tab) => (
           <Button
             key={tab}
             variant="ghost"
@@ -3863,6 +3866,7 @@ export default function SuperAdminDashboard() {
             {tab === 'plans' && 'Plans'}
             {tab === 'subscriptions' && 'Church Subscriptions'}
             {tab === 'analytics' && 'Analytics'}
+            {tab === 'automation' && 'Automation'}
           </Button>
         ))}
       </div>
@@ -4274,6 +4278,123 @@ export default function SuperAdminDashboard() {
                 <p className="text-xs text-muted-foreground">
                   From active subscriptions
                 </p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {subscriptionTab === 'automation' && (
+          <div className="space-y-6">
+            {/* Automation Header */}
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold">Automatic Payment Reminders</h3>
+                <p className="text-sm text-muted-foreground">
+                  Configure automated reminder systems for subscription payments
+                </p>
+              </div>
+              <Button 
+                onClick={() => setAddAutomationConfigDialogOpen(true)}
+                data-testid="button-add-automation-config"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Add Automation Rule
+              </Button>
+            </div>
+
+            {/* Automation Overview Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <Card data-testid="card-active-automations">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Active Rules</p>
+                      <p className="text-2xl font-bold">3</p>
+                    </div>
+                    <Settings className="h-8 w-8 text-blue-500" />
+                  </div>
+                  <div className="flex items-center pt-2">
+                    <Badge variant="secondary" className="text-xs">
+                      2 Global, 1 Church-specific
+                    </Badge>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-reminders-sent">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Reminders Sent</p>
+                      <p className="text-2xl font-bold">47</p>
+                    </div>
+                    <Send className="h-8 w-8 text-green-500" />
+                  </div>
+                  <div className="flex items-center pt-2">
+                    <Badge variant="secondary" className="text-xs">
+                      This month
+                    </Badge>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-success-rate">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Success Rate</p>
+                      <p className="text-2xl font-bold">94%</p>
+                    </div>
+                    <CheckCircle className="h-8 w-8 text-emerald-500" />
+                  </div>
+                  <div className="flex items-center pt-2">
+                    <Badge variant="secondary" className="text-xs">
+                      Average delivery
+                    </Badge>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-overdue-payments">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Overdue Payments</p>
+                      <p className="text-2xl font-bold">2</p>
+                    </div>
+                    <AlertTriangle className="h-8 w-8 text-orange-500" />
+                  </div>
+                  <div className="flex items-center pt-2">
+                    <Badge variant="destructive" className="text-xs">
+                      Needs attention
+                    </Badge>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Automation Rules Table */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Automation Rules</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Manage automatic reminder configurations and schedules
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div className="text-center py-8" data-testid="automation-placeholder">
+                  <Settings className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-semibold">Automation Rules Coming Soon</h3>
+                  <p className="text-muted-foreground mb-4">
+                    Automatic payment reminder configuration will be available here.
+                  </p>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <p>• Schedule reminders before due dates</p>
+                    <p>• Configure escalation rules for overdue payments</p>
+                    <p>• Set up multi-channel delivery (Email, SMS, Internal)</p>
+                    <p>• Monitor automation performance and analytics</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>

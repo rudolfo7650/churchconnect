@@ -615,6 +615,12 @@ export const insertAutomaticReminderExecutionSchema = createInsertSchema(automat
   createdAt: true,
 });
 
+// TypeScript types for automatic reminder automation
+export type AutomaticReminderConfig = typeof automaticReminderConfigs.$inferSelect;
+export type InsertAutomaticReminderConfig = typeof automaticReminderConfigs.$inferInsert;
+export type AutomaticReminderExecution = typeof automaticReminderExecutions.$inferSelect;
+export type InsertAutomaticReminderExecution = typeof automaticReminderExecutions.$inferInsert;
+
 export const insertSubscriptionPlanSchema = createInsertSchema(subscriptionPlans).omit({
   id: true,
   createdAt: true,
