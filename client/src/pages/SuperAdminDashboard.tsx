@@ -25,6 +25,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { SuperAdminSidebar, type ActiveTab } from "@/components/SuperAdminSidebar";
+import { MemberManagement } from "@/components/MemberManagement";
 import { 
   SidebarProvider,
   SidebarTrigger,
@@ -126,10 +127,7 @@ export default function SuperAdminDashboard() {
   const [addChurchDialogOpen, setAddChurchDialogOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   
-  // Members management state
-  const [memberTab, setMemberTab] = useState<MemberTab>('all');
-  const [memberSearchQuery, setMemberSearchQuery] = useState('');
-  const [memberStatusFilter, setMemberStatusFilter] = useState<string>('all');
+  // Members management state (now handled by MemberManagement component)
 
   // Events management state
   const [eventTab, setEventTab] = useState<EventTab>('all');
@@ -1949,204 +1947,8 @@ export default function SuperAdminDashboard() {
     </div>
   );
 
-  const renderMembers = () => (
-    <div className="space-y-6">
-      {/* Member Management Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <h2 className="text-xl md:text-2xl font-bold">Member Management</h2>
-          <p className="text-sm md:text-base text-muted-foreground">View, search users, manage roles, and control member accounts</p>
-        </div>
-      </div>
+  const renderMembers = () => <MemberManagement />;
 
-      {/* Member Tabs */}
-      <div className="flex flex-wrap space-x-1 bg-muted p-1 rounded-md w-fit max-w-full overflow-x-auto">
-        {(['all', 'members', 'church-admins', 'super-admins'] as MemberTab[]).map((tab) => (
-          <Button
-            key={tab}
-            variant={memberTab === tab ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setMemberTab(tab)}
-            className="capitalize"
-            data-testid={`tab-member-${tab}`}
-          >
-            {tab === 'church-admins' ? 'Church Admins' : 
-             tab === 'super-admins' ? 'Super Admins' : 
-             tab}
-            {tab === 'members' && filteredMembers.filter(u => u.role === 'member').length > 0 && (
-              <Badge className="ml-2 text-xs">{filteredMembers.filter(u => u.role === 'member').length}</Badge>
-            )}
-          </Button>
-        ))}
-      </div>
-
-      {/* Member Table */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>
-              Members ({filteredMembers.length})
-            </CardTitle>
-            <div className="flex gap-2">
-              <Select value={memberStatusFilter} onValueChange={setMemberStatusFilter}>
-                <SelectTrigger className="w-32">
-                  <Filter className="w-4 h-4 mr-2" />
-                  <SelectValue placeholder="Filter" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active Only</SelectItem>
-                  <SelectItem value="inactive">Inactive Only</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={exportMembers}
-                disabled={filteredMembers.length === 0}
-                data-testid="button-export-members"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Export CSV
-              </Button>
-            </div>
-          </div>
-          <div className="flex items-center gap-4 mt-4">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search members by name or email..."
-                value={memberSearchQuery}
-                onChange={(e) => setMemberSearchQuery(e.target.value)}
-                className="pl-10"
-                data-testid="input-search-members"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setMemberSearchQuery('');
-                setMemberStatusFilter('all');
-                setMemberTab('all');
-              }}
-              data-testid="button-refresh-members"
-            >
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Reset
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {membersLoading ? (
-              <div className="space-y-2">
-                <div className="h-16 bg-muted rounded animate-pulse" />
-                <div className="h-16 bg-muted rounded animate-pulse" />
-                <div className="h-16 bg-muted rounded animate-pulse" />
-              </div>
-            ) : filteredMembers.length === 0 ? (
-              <div className="text-center py-8">
-                <Users className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
-                <p className="text-sm text-muted-foreground">
-                  {memberSearchQuery ? `No members found for "${memberSearchQuery}"` : "No members found"}
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="text-left p-2 font-medium">Member</th>
-                      <th className="text-left p-2 font-medium">Role</th>
-                      <th className="text-left p-2 font-medium">Church</th>
-                      <th className="text-left p-2 font-medium">Status</th>
-                      <th className="text-right p-2 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredMembers.map((member) => {
-                      const church = churches.find(c => c.id === member.churchId);
-                      return (
-                        <tr key={member.id} className="border-b hover-elevate" data-testid={`row-member-${member.id}`}>
-                          <td className="p-2">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                                <span className="text-sm font-medium text-primary">
-                                  {member.fullName.charAt(0).toUpperCase()}
-                                </span>
-                              </div>
-                              <div>
-                                <p className="font-medium">{member.fullName}</p>
-                                <p className="text-sm text-muted-foreground">{member.email || 'No email'}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="p-2">
-                            <Select
-                              value={member.role}
-                              onValueChange={(newRole) => updateUserRoleMutation.mutate({ userId: member.id, role: newRole })}
-                              disabled={updateUserRoleMutation.isPending}
-                            >
-                              <SelectTrigger className="w-32">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="member">Member</SelectItem>
-                                <SelectItem value="churchAdmin">Church Admin</SelectItem>
-                                <SelectItem value="superAdmin">Super Admin</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </td>
-                          <td className="p-2">
-                            <div>
-                              <p className="text-sm font-medium">{church?.name || 'Unknown'}</p>
-                              <p className="text-xs text-muted-foreground">{church?.address || ''}</p>
-                            </div>
-                          </td>
-                          <td className="p-2">
-                            <div className="flex items-center gap-2">
-                              {member.isActive ? (
-                                <Badge variant="default">Active</Badge>
-                              ) : (
-                                <Badge variant="secondary">Inactive</Badge>
-                              )}
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => updateUserStatusMutation.mutate({ userId: member.id, isActive: !member.isActive })}
-                                disabled={updateUserStatusMutation.isPending}
-                                data-testid={`button-toggle-status-${member.id}`}
-                              >
-                                {member.isActive ? 'Suspend' : 'Activate'}
-                              </Button>
-                            </div>
-                          </td>
-                          <td className="p-2">
-                            <div className="flex justify-end gap-2">
-                              <Button size="sm" variant="ghost" data-testid={`button-view-member-${member.id}`}>
-                                <Eye className="w-4 h-4" />
-                              </Button>
-                              <Button size="sm" variant="ghost" data-testid={`button-manage-member-${member.id}`}>
-                                <Edit className="w-4 h-4" />
-                              </Button>
-                              <Button size="sm" variant="ghost">
-                                <MoreHorizontal className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
 
   const renderMemberDashboardControl = () => (
     <div className="space-y-6">

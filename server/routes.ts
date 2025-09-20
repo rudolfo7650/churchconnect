@@ -1747,6 +1747,194 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Get specific user details (super admin only)
+  app.get('/api/super-admin/users/:userId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      res.json(user);
+    } catch (error) {
+      console.error('Get user details error:', error);
+      res.status(500).json({ message: 'Failed to get user details' });
+    }
+  });
+
+  // Create new user (super admin only)
+  app.post('/api/super-admin/users', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { insertUserSchema } = await import('@shared/schema');
+      const validatedData = insertUserSchema.parse(req.body);
+
+      const newUser = await storage.createUser(validatedData);
+      res.status(201).json(newUser);
+    } catch (error: any) {
+      console.error('Create user error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid user data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create user' });
+    }
+  });
+
+  // Update user details (super admin only)
+  app.put('/api/super-admin/users/:userId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const { insertUserSchema } = await import('@shared/schema');
+      
+      // Create partial schema for updates
+      const updateUserSchema = insertUserSchema.partial();
+      const validatedData = updateUserSchema.parse(req.body);
+
+      const updatedUser = await storage.updateUserProfile(userId, validatedData);
+      if (!updatedUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      res.json(updatedUser);
+    } catch (error: any) {
+      console.error('Update user error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid user data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update user' });
+    }
+  });
+
+  // Delete user (super admin only)
+  app.delete('/api/super-admin/users/:userId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      
+      // Prevent self-deletion
+      if (userId === req.userId) {
+        return res.status(400).json({ message: 'Cannot delete your own account' });
+      }
+
+      await storage.deleteUser(userId);
+      res.json({ message: 'User deleted successfully' });
+    } catch (error) {
+      console.error('Delete user error:', error);
+      res.status(500).json({ message: 'Failed to delete user' });
+    }
+  });
+
+  // Reset user PIN (super admin only)
+  app.post('/api/super-admin/users/:userId/reset-pin', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      // Generate a secure temporary PIN
+      const tempPin = Math.floor(1000 + Math.random() * 9000).toString();
+      
+      // Hash the temporary PIN
+      const bcrypt = await import('bcrypt');
+      const hashedPin = await bcrypt.hash(tempPin, 10);
+
+      // Update user with new PIN
+      await storage.updateUserPin(userId, hashedPin);
+
+      res.json({ 
+        message: 'PIN reset successfully',
+        temporaryPin: tempPin,
+        note: 'Please provide this temporary PIN to the user securely'
+      });
+    } catch (error) {
+      console.error('Reset PIN error:', error);
+      res.status(500).json({ message: 'Failed to reset PIN' });
+    }
+  });
+
+  // Bulk operations on users (super admin only)
+  app.post('/api/super-admin/users/bulk', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { action, userIds } = req.body;
+      
+      if (!action || !Array.isArray(userIds) || userIds.length === 0) {
+        return res.status(400).json({ message: 'Action and user IDs are required' });
+      }
+
+      let result;
+      switch (action) {
+        case 'activate':
+          result = await Promise.all(userIds.map(id => storage.updateUserStatus(id, true)));
+          break;
+        case 'deactivate':
+          result = await Promise.all(userIds.map(id => storage.updateUserStatus(id, false)));
+          break;
+        case 'delete':
+          // Prevent deletion of current user
+          const safeUserIds = userIds.filter(id => id !== req.userId);
+          result = await Promise.all(safeUserIds.map(id => storage.deleteUser(id)));
+          break;
+        case 'role-change':
+          const { newRole } = req.body;
+          if (!['member', 'churchAdmin', 'superAdmin'].includes(newRole)) {
+            return res.status(400).json({ message: 'Invalid role' });
+          }
+          result = await Promise.all(userIds.map(id => storage.updateUserRole(id, newRole)));
+          break;
+        default:
+          return res.status(400).json({ message: 'Invalid action' });
+      }
+
+      res.json({ 
+        message: `Bulk ${action} completed successfully`,
+        affectedUsers: result.length
+      });
+    } catch (error) {
+      console.error('Bulk operation error:', error);
+      res.status(500).json({ message: 'Failed to perform bulk operation' });
+    }
+  });
+
+  // Export users data (super admin only)
+  app.get('/api/super-admin/users/export', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { format = 'json' } = req.query;
+      const users = await storage.getAllUsers();
+
+      // Remove sensitive data
+      const safeUsers = users.map(user => ({
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        churchId: user.churchId,
+        isActive: user.isActive,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+      }));
+
+      if (format === 'csv') {
+        // Simple CSV generation without external library
+        const csvHeaders = 'id,fullName,email,role,churchId,isActive,createdAt,updatedAt\n';
+        const csvRows = safeUsers.map(user => 
+          `${user.id},"${user.fullName}","${user.email || ''}",${user.role},"${user.churchId || ''}",${user.isActive},${user.createdAt},${user.updatedAt}`
+        ).join('\n');
+        const csv = csvHeaders + csvRows;
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', 'attachment; filename=users.csv');
+        res.send(csv);
+      } else {
+        res.json(safeUsers);
+      }
+    } catch (error) {
+      console.error('Export users error:', error);
+      res.status(500).json({ message: 'Failed to export users' });
+    }
+  });
+
   // Add new church (super admin only)
   app.post('/api/super-admin/churches', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
@@ -1826,7 +2014,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
   app.get('/api/super-admin/churches/:churchId/analytics', requireAuth, requireSuperAdmin, async (req: any, res) => {
     try {
       const { churchId } = req.params;
-      const analytics = await storage.getChurchAnalytics(churchId);
+      const analytics = await storage.getChurchAnalytics();
       res.json(analytics);
     } catch (error) {
       console.error('Get church analytics error:', error);

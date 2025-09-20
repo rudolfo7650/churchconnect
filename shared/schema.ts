@@ -573,8 +573,6 @@ export type Prayer = typeof prayers.$inferSelect;
 export type CartItem = typeof cartItems.$inferSelect;
 export type ChatRoom = typeof chatRooms.$inferSelect;
 export type ChatMessage = typeof chatMessages.$inferSelect;
-export type ChatRoomMember = typeof chatRoomMembers.$inferSelect;
-export type UserPresence = typeof userPresence.$inferSelect;
 
 export type LiveStreamViewer = typeof liveStreamViewers.$inferSelect;
 
