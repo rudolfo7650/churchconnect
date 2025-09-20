@@ -73,6 +73,7 @@ import {
   Globe,
   Palette,
   Clock,
+  Mail,
   HardDrive,
   Heart,
   Cake,

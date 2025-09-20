@@ -2228,7 +2228,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
               isActive: true,
               emailSent: success,
               smsSent: false,
-              reminderStatus: success ? 'sent' as const : 'failed' as const,
+              reminderStatus: success ? 'sent' as const : 'cancelled' as const,
               reminderCount: 1,
               subscriptionId: subscriptionId
             });
@@ -2291,7 +2291,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
             isActive: true,
             emailSent: false,
             smsSent: success,
-            reminderStatus: success ? 'sent' as const : 'failed' as const,
+            reminderStatus: success ? 'sent' as const : 'cancelled' as const,
             reminderCount: 1,
             subscriptionId: subscriptionId
           });
