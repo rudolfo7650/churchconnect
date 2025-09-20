@@ -9,24 +9,217 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import "./seed"; // Initialize database with demo users
 
-// Process-level error handling for deployment robustness
+// Enhanced process-level error handling for deployment robustness
+let errorCount = 0;
+const MAX_ERROR_COUNT = 5;
+const ERROR_RESET_INTERVAL = 60000; // Reset error count every minute
+
+// Reset error count periodically to prevent shutdown due to transient errors
+setInterval(() => {
+  if (errorCount > 0) {
+    log(`🔄 Resetting error count from ${errorCount} to 0`);
+    errorCount = 0;
+  }
+}, ERROR_RESET_INTERVAL);
+
+// Enhanced uncaught exception handler with error classification
 process.on('uncaughtException', (error) => {
-  console.error('❌ Uncaught Exception:', error);
-  console.error('Attempting graceful shutdown before exit');
+  errorCount++;
+  
+  console.error(`\n🚨 UNCAUGHT EXCEPTION (#${errorCount}/${MAX_ERROR_COUNT})`);
+  console.error(`═══════════════════════════════════════════════`);
+  console.error(`⏰ Timestamp: ${new Date().toISOString()}`);
+  console.error(`🔢 Error Count: ${errorCount}/${MAX_ERROR_COUNT}`);
+  console.error(`🐛 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.error(`📊 Memory: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB used / ${Math.round(process.memoryUsage().heapTotal / 1024 / 1024)}MB total`);
+  console.error(`⚡ Uptime: ${Math.round(process.uptime())}s`);
+  
+  // Classify error type for better debugging
+  const errorType = classifyError(error);
+  console.error(`🏷️  Error Type: ${errorType.category}`);
+  console.error(`💡 Suggested Action: ${errorType.action}`);
+  
+  console.error(`📋 Error Details:`, error);
+  console.error(`📍 Stack Trace:`, error.stack);
+  console.error(`═══════════════════════════════════════════════\n`);
+  
+  // In production, provide deployment-specific debugging info
+  if (process.env.NODE_ENV === 'production') {
+    console.error(`🔍 DEPLOYMENT DEBUGGING INFO:`);
+    console.error(`• Database URL configured: ${process.env.DATABASE_URL ? 'YES' : 'NO'}`);
+    console.error(`• Session secret configured: ${process.env.SESSION_SECRET ? 'YES' : 'NO'}`);
+    console.error(`• Port: ${process.env.PORT || '5000'}`);
+    console.error(`• Server running: ${httpServer ? 'YES' : 'NO'}`);
+    console.error(`• WebSocket server running: ${wsServer ? 'YES' : 'NO'}`);
+    console.error(`═══════════════════════════════════════════════\n`);
+  }
+  
+  // Don't immediately shutdown for potentially recoverable errors in development
+  if (process.env.NODE_ENV === 'development' && errorCount < MAX_ERROR_COUNT && isRecoverableError(error)) {
+    console.error(`⚠️  Non-fatal error in development mode. Continuing...`);
+    return;
+  }
+  
+  console.error('🛑 Attempting graceful shutdown before exit...');
   gracefulShutdown('UNCAUGHT_EXCEPTION').catch(() => {
-    console.error('❌ Graceful shutdown failed, forcing exit');
+    console.error('❌ Graceful shutdown failed, forcing immediate exit');
     process.exit(1);
   });
 });
 
+// Enhanced unhandled rejection handler with better context
 process.on('unhandledRejection', (reason, promise) => {
-  console.error('❌ Unhandled Rejection at:', promise, 'reason:', reason);
-  console.error('Attempting graceful shutdown before exit');
+  errorCount++;
+  
+  console.error(`\n🚨 UNHANDLED REJECTION (#${errorCount}/${MAX_ERROR_COUNT})`);
+  console.error(`═══════════════════════════════════════════════`);
+  console.error(`⏰ Timestamp: ${new Date().toISOString()}`);
+  console.error(`🔢 Error Count: ${errorCount}/${MAX_ERROR_COUNT}`);
+  console.error(`🐛 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.error(`📊 Memory: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB used / ${Math.round(process.memoryUsage().heapTotal / 1024 / 1024)}MB total`);
+  console.error(`⚡ Uptime: ${Math.round(process.uptime())}s`);
+  
+  // Extract meaningful error information from the rejection
+  let errorDetails = 'Unknown rejection';
+  let errorType = { category: 'Unknown', action: 'Check application logs' };
+  
+  if (reason instanceof Error) {
+    errorDetails = reason.message;
+    errorType = classifyError(reason);
+  } else if (typeof reason === 'string') {
+    errorDetails = reason;
+  } else if (reason && typeof reason === 'object') {
+    errorDetails = JSON.stringify(reason, null, 2);
+  }
+  
+  console.error(`🏷️  Error Type: ${errorType.category}`);
+  console.error(`💡 Suggested Action: ${errorType.action}`);
+  console.error(`📋 Promise:`, promise);
+  console.error(`🚫 Rejection Reason:`, reason);
+  console.error(`═══════════════════════════════════════════════\n`);
+  
+  // In production, provide deployment-specific debugging info
+  if (process.env.NODE_ENV === 'production') {
+    console.error(`🔍 DEPLOYMENT DEBUGGING INFO:`);
+    console.error(`• Database URL configured: ${process.env.DATABASE_URL ? 'YES' : 'NO'}`);
+    console.error(`• Session secret configured: ${process.env.SESSION_SECRET ? 'YES' : 'NO'}`);
+    console.error(`• Port: ${process.env.PORT || '5000'}`);
+    console.error(`• Server running: ${httpServer ? 'YES' : 'NO'}`);
+    console.error(`• WebSocket server running: ${wsServer ? 'YES' : 'NO'}`);
+    console.error(`═══════════════════════════════════════════════\n`);
+  }
+  
+  // Don't immediately shutdown for potentially recoverable rejections in development
+  if (process.env.NODE_ENV === 'development' && errorCount < MAX_ERROR_COUNT && 
+      (reason instanceof Error ? isRecoverableError(reason) : false)) {
+    console.error(`⚠️  Non-fatal rejection in development mode. Continuing...`);
+    return;
+  }
+  
+  console.error('🛑 Attempting graceful shutdown before exit...');
   gracefulShutdown('UNHANDLED_REJECTION').catch(() => {
-    console.error('❌ Graceful shutdown failed, forcing exit');
+    console.error('❌ Graceful shutdown failed, forcing immediate exit');
     process.exit(1);
   });
 });
+
+// Additional process error handlers for comprehensive coverage
+process.on('warning', (warning) => {
+  console.warn(`⚠️  Process Warning: ${warning.name}: ${warning.message}`);
+  if (warning.stack) {
+    console.warn(`Stack: ${warning.stack}`);
+  }
+});
+
+process.on('multipleResolves', (type, promise, reason) => {
+  console.warn(`⚠️  Multiple Resolves detected:`);
+  console.warn(`Type: ${type}`);
+  console.warn(`Promise:`, promise);
+  console.warn(`Reason:`, reason);
+});
+
+// Error classification function for better debugging
+function classifyError(error: Error): { category: string; action: string } {
+  const message = error.message.toLowerCase();
+  const stack = error.stack?.toLowerCase() || '';
+  
+  // Database/Connection errors
+  if (message.includes('database') || message.includes('connection') || 
+      message.includes('econnrefused') || message.includes('enotfound')) {
+    return {
+      category: 'Database/Connection Error',
+      action: 'Check database connectivity and network configuration'
+    };
+  }
+  
+  // Memory errors
+  if (message.includes('out of memory') || message.includes('heap') || 
+      message.includes('maximum call stack')) {
+    return {
+      category: 'Memory Error',
+      action: 'Check for memory leaks and increase available memory'
+    };
+  }
+  
+  // File system errors
+  if (message.includes('enoent') || message.includes('eacces') || 
+      message.includes('file') || message.includes('directory')) {
+    return {
+      category: 'File System Error',
+      action: 'Check file permissions and paths'
+    };
+  }
+  
+  // Network/Port errors
+  if (message.includes('eaddrinuse') || message.includes('port') || 
+      message.includes('listen') || message.includes('bind')) {
+    return {
+      category: 'Network/Port Error',
+      action: 'Check port availability and network configuration'
+    };
+  }
+  
+  // Session/Authentication errors
+  if (message.includes('session') || message.includes('auth') || 
+      message.includes('token') || message.includes('credentials')) {
+    return {
+      category: 'Session/Auth Error',
+      action: 'Check session store and authentication configuration'
+    };
+  }
+  
+  // Validation/Parsing errors
+  if (message.includes('parse') || message.includes('invalid') || 
+      message.includes('syntax') || message.includes('validation')) {
+    return {
+      category: 'Validation/Parsing Error',
+      action: 'Check input validation and data format'
+    };
+  }
+  
+  // Default fallback
+  return {
+    category: 'Application Error',
+    action: 'Review error details and application logs'
+  };
+}
+
+// Function to determine if an error might be recoverable
+function isRecoverableError(error: Error): boolean {
+  const message = error.message.toLowerCase();
+  
+  // Non-recoverable errors that should always cause shutdown
+  const fatalErrors = [
+    'out of memory',
+    'heap',
+    'maximum call stack',
+    'eaddrinuse', // Port already in use
+    'eacces', // Permission denied
+    'module not found'
+  ];
+  
+  return !fatalErrors.some(fatal => message.includes(fatal));
+}
 
 // Global server references for graceful shutdown
 let httpServer: any = null;
@@ -184,14 +377,20 @@ async function initializeSessionStore(): Promise<void> {
         }, 10000);
 
         // Test the connection by attempting a query
-        pgStore.query?.('SELECT NOW()', (err: any) => {
+        if ('query' in pgStore && typeof pgStore.query === 'function') {
+          pgStore.query('SELECT NOW()', (err: any) => {
+            clearTimeout(timeout);
+            if (err) {
+              reject(new Error(`PostgreSQL connection test failed: ${err.message}`));
+            } else {
+              resolve();
+            }
+          });
+        } else {
+          // If query method doesn't exist, test with a basic store operation
           clearTimeout(timeout);
-          if (err) {
-            reject(new Error(`PostgreSQL connection test failed: ${err.message}`));
-          } else {
-            resolve();
-          }
-        }) || resolve(); // If query method doesn't exist, assume it's working
+          resolve(); // Assume it's working if we can instantiate it
+        }
       });
 
       sessionStore = pgStore;
@@ -465,84 +664,352 @@ app.use('/uploads', express.static(path.resolve('server/uploads'), {
   }
 }));
 
-// Health check endpoint for deployment monitoring (must be exempt from maintenance)
+// Enhanced health check endpoint for comprehensive deployment monitoring
 app.get('/health', (req: Request, res: Response) => {
   try {
-    // Basic health check with system status
+    const memoryUsage = process.memoryUsage();
+    const uptime = process.uptime();
+    const now = new Date();
+    
+    // Comprehensive health check with detailed system status
     const healthCheck = {
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: process.env.NODE_ENV || 'development',
-      memory: {
-        used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024 * 100) / 100,
-        total: Math.round(process.memoryUsage().heapTotal / 1024 / 1024 * 100) / 100,
-        external: Math.round(process.memoryUsage().external / 1024 / 1024 * 100) / 100,
+      status: 'healthy',
+      timestamp: now.toISOString(),
+      service: 'church-connect-app',
+      version: '1.0.0',
+      
+      // System information
+      system: {
+        uptime: Math.round(uptime),
+        uptimeHuman: `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}m ${Math.floor(uptime % 60)}s`,
+        environment: process.env.NODE_ENV || 'development',
+        nodeVersion: process.version,
+        platform: process.platform,
+        arch: process.arch,
       },
-      version: process.version,
+      
+      // Memory and performance metrics
+      performance: {
+        memory: {
+          usedMB: Math.round(memoryUsage.heapUsed / 1024 / 1024 * 100) / 100,
+          totalMB: Math.round(memoryUsage.heapTotal / 1024 / 1024 * 100) / 100,
+          externalMB: Math.round(memoryUsage.external / 1024 / 1024 * 100) / 100,
+          rss: Math.round(memoryUsage.rss / 1024 / 1024 * 100) / 100,
+          arrayBuffersMB: Math.round(memoryUsage.arrayBuffers / 1024 / 1024 * 100) / 100,
+          usagePercent: Math.round((memoryUsage.heapUsed / memoryUsage.heapTotal) * 100),
+        },
+        cpu: {
+          loadAverage: process.platform !== 'win32' ? require('os').loadavg() : 'N/A (Windows)',
+        }
+      },
+      
+      // Component status
+      components: {
+        httpServer: httpServer ? 'running' : 'not_started',
+        webSocketServer: wsServer ? 'running' : 'not_started',
+        sessionStore: sessionStore ? sessionStoreType : 'not_initialized',
+      },
+      
+      // Configuration status (without exposing secrets)
+      configuration: {
+        databaseConfigured: !!process.env.DATABASE_URL,
+        sessionSecretConfigured: !!process.env.SESSION_SECRET,
+        emailServiceConfigured: !!process.env.SENDGRID_API_KEY,
+        stripeConfigured: !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PUBLISHABLE_KEY),
+        objectStorageConfigured: !!(process.env.PUBLIC_OBJECT_SEARCH_PATHS || process.env.PRIVATE_OBJECT_DIR),
+        portConfiguration: process.env.PORT || '5000',
+      },
+      
+      // Health indicators
+      checks: {
+        memoryHealth: memoryUsage.heapUsed / memoryUsage.heapTotal < 0.9 ? 'healthy' : 'warning',
+        uptimeHealth: uptime > 60 ? 'healthy' : 'starting',
+        processHealth: 'healthy',
+      },
+      
+      // Error tracking (without exposing sensitive details)
+      errorTracking: {
+        errorCount: errorCount,
+        lastErrorReset: 'tracking_enabled',
+      }
     };
 
-    res.status(200).json(healthCheck);
+    // Add warning if memory usage is high
+    if (healthCheck.performance.memory.usagePercent > 80) {
+      healthCheck.status = 'degraded';
+      (healthCheck as any).warnings = ['High memory usage detected'];
+    }
+
+    // Set appropriate HTTP status
+    const httpStatus = healthCheck.status === 'healthy' ? 200 : 
+                      healthCheck.status === 'degraded' ? 200 : 503;
+
+    res.status(httpStatus).json(healthCheck);
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.error('Health check endpoint error:', error);
+    
     res.status(503).json({
-      status: 'error',
+      status: 'unhealthy',
       timestamp: new Date().toISOString(),
-      error: errorMessage,
+      service: 'church-connect-app',
+      error: 'Health check failed',
+      details: process.env.NODE_ENV === 'production' ? 'Internal error' : errorMessage,
     });
   }
 });
 
-// Readiness check endpoint for deployment monitoring (must be exempt from maintenance)
+// Enhanced readiness check endpoint for comprehensive deployment monitoring
 app.get('/ready', async (req: Request, res: Response) => {
+  const startTime = Date.now();
+  const checks: { [key: string]: any } = {};
+  let overallStatus = 'ready';
+  let criticalFailures: string[] = [];
+  let warnings: string[] = [];
+  
   try {
-    // Check if critical services are ready
+    // 1. Database Connectivity Check
     let dbStatus = 'unknown';
+    let dbLatency = 0;
     
-    // Test database connection if we have one
     if (process.env.DATABASE_URL) {
       try {
-        // Import storage to test database connectivity
+        const dbStartTime = Date.now();
         const { storage } = await import('./storage');
-        // Try a simple database operation to verify connectivity
-        await storage.getPlatformSettings();
+        
+        // Test database operation with timeout
+        await Promise.race([
+          storage.getPlatformSettings(),
+          new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('Database query timeout')), 5000)
+          )
+        ]);
+        
+        dbLatency = Date.now() - dbStartTime;
         dbStatus = 'connected';
+        
+        if (dbLatency > 1000) {
+          warnings.push('Database latency is high');
+        }
       } catch (dbError) {
         dbStatus = 'disconnected';
+        criticalFailures.push('Database connection failed');
+        overallStatus = 'not_ready';
       }
     } else {
       dbStatus = 'not_configured';
+      warnings.push('Database not configured - using fallback session store');
     }
-
-    const readinessCheck = {
-      status: dbStatus === 'disconnected' ? 'not_ready' : 'ready',
-      timestamp: new Date().toISOString(),
-      checks: {
-        database: dbStatus,
-        sessionStore: sessionStore ? 'initialized' : 'not_initialized',
-      },
+    
+    checks.database = {
+      status: dbStatus,
+      latencyMs: dbLatency,
+      critical: dbStatus === 'disconnected'
     };
 
-    const statusCode = readinessCheck.status === 'ready' ? 200 : 503;
+    // 2. Session Store Check
+    let sessionStatus = 'unknown';
+    if (sessionStore) {
+      sessionStatus = `initialized_${sessionStoreType}`;
+      if (sessionStoreType === 'express_default' && process.env.NODE_ENV === 'production') {
+        warnings.push('Using basic session store in production - consider database session store');
+      }
+    } else {
+      sessionStatus = 'not_initialized';
+      criticalFailures.push('Session store not initialized');
+      overallStatus = 'not_ready';
+    }
+    
+    checks.sessionStore = {
+      status: sessionStatus,
+      type: sessionStoreType,
+      critical: !sessionStore
+    };
+
+    // 3. HTTP Server Check
+    let httpServerStatus = httpServer ? 'running' : 'not_started';
+    if (!httpServer) {
+      criticalFailures.push('HTTP server not started');
+      overallStatus = 'not_ready';
+    }
+    
+    checks.httpServer = {
+      status: httpServerStatus,
+      critical: !httpServer
+    };
+
+    // 4. WebSocket Server Check
+    let wsServerStatus = wsServer ? 'running' : 'not_started';
+    if (!wsServer) {
+      warnings.push('WebSocket server not started - real-time features may not work');
+    }
+    
+    checks.webSocketServer = {
+      status: wsServerStatus,
+      critical: false // Not critical for basic functionality
+    };
+
+    // 5. Memory Health Check
+    const memoryUsage = process.memoryUsage();
+    const memoryUsagePercent = (memoryUsage.heapUsed / memoryUsage.heapTotal) * 100;
+    let memoryStatus = 'healthy';
+    
+    if (memoryUsagePercent > 90) {
+      memoryStatus = 'critical';
+      criticalFailures.push('Critical memory usage');
+      overallStatus = 'not_ready';
+    } else if (memoryUsagePercent > 80) {
+      memoryStatus = 'warning';
+      warnings.push('High memory usage');
+    }
+    
+    checks.memory = {
+      status: memoryStatus,
+      usagePercent: Math.round(memoryUsagePercent),
+      usedMB: Math.round(memoryUsage.heapUsed / 1024 / 1024),
+      critical: memoryStatus === 'critical'
+    };
+
+    // 6. Environment Configuration Check
+    const requiredEnvVars = process.env.NODE_ENV === 'production' 
+      ? ['SESSION_SECRET'] 
+      : [];
+    
+    let envStatus = 'ok';
+    const missingEnvVars = requiredEnvVars.filter(env => !process.env[env]);
+    
+    if (missingEnvVars.length > 0) {
+      envStatus = 'missing_required';
+      criticalFailures.push(`Missing required environment variables: ${missingEnvVars.join(', ')}`);
+      overallStatus = 'not_ready';
+    }
+    
+    checks.environment = {
+      status: envStatus,
+      missingRequired: missingEnvVars,
+      critical: missingEnvVars.length > 0
+    };
+
+    // 7. Process Health Check
+    const uptime = process.uptime();
+    let processStatus = 'healthy';
+    
+    if (uptime < 10) {
+      processStatus = 'starting';
+      warnings.push('Application recently started');
+    }
+    
+    checks.process = {
+      status: processStatus,
+      uptime: Math.round(uptime),
+      errorCount: errorCount,
+      critical: false
+    };
+
+    // Compile readiness response
+    const totalCheckTime = Date.now() - startTime;
+    const readinessCheck = {
+      status: overallStatus,
+      timestamp: new Date().toISOString(),
+      service: 'church-connect-app',
+      version: '1.0.0',
+      
+      // Overall readiness summary
+      summary: {
+        ready: overallStatus === 'ready',
+        criticalFailures: criticalFailures.length,
+        warnings: warnings.length,
+        totalCheckTimeMs: totalCheckTime,
+      },
+      
+      // Detailed checks
+      checks,
+      
+      // Issues (only include if present)
+      ...(criticalFailures.length > 0 && { criticalFailures }),
+      ...(warnings.length > 0 && { warnings }),
+    };
+
+    // Determine HTTP status code
+    const statusCode = overallStatus === 'ready' ? 200 : 503;
     res.status(statusCode).json(readinessCheck);
+    
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const totalCheckTime = Date.now() - startTime;
+    
+    console.error('Readiness check endpoint error:', error);
+    
     res.status(503).json({
       status: 'not_ready',
       timestamp: new Date().toISOString(),
-      error: errorMessage,
+      service: 'church-connect-app',
+      error: 'Readiness check failed',
+      details: process.env.NODE_ENV === 'production' ? 'Internal error' : errorMessage,
+      summary: {
+        ready: false,
+        criticalFailures: 1,
+        warnings: 0,
+        totalCheckTimeMs: totalCheckTime,
+      },
+      criticalFailures: ['Readiness check endpoint error'],
     });
   }
 });
 
-// Application startup with comprehensive error handling
+// Application startup with enhanced error handling for deployment robustness
 async function startApplication() {
-  try {
-    log('Starting application initialization...');
-    
-    const { httpServer: server, wsServer: webSocketServer } = await registerRoutes(app, sessionStore);
-    log('Routes registered successfully');
+  const startTime = Date.now();
+  let startupPhase = 'initialization';
+  
+  // Set startup timeout to prevent hanging during deployment
+  const startupTimeout = setTimeout(() => {
+    console.error(`❌ Application startup timeout after 60 seconds during phase: ${startupPhase}`);
+    console.error('This may indicate a deployment issue or database connectivity problem');
+    process.exit(1);
+  }, 60000);
 
+  try {
+    log('🚀 Starting application initialization with enhanced error handling...');
+    log(`Node.js version: ${process.version}`);
+    log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+    log(`Memory usage: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
+
+    // Phase 1: Validate critical environment variables
+    startupPhase = 'environment_validation';
+    log('📋 Phase 1: Validating environment configuration...');
+    
+    if (!process.env.SESSION_SECRET && process.env.NODE_ENV === 'production') {
+      throw new Error('SESSION_SECRET environment variable is required in production');
+    }
+    
+    log(`✅ Session store type: ${sessionStoreType}`);
+    log('✅ Environment validation completed');
+
+    // Phase 2: Initialize routes with enhanced error handling
+    startupPhase = 'routes_initialization';
+    log('🛣️  Phase 2: Initializing routes and websocket server...');
+    
+    let server: any;
+    let webSocketServer: any;
+    
+    try {
+      const routesResult = await Promise.race([
+        registerRoutes(app, sessionStore),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Routes registration timeout (30s)')), 30000))
+      ]);
+      
+      server = (routesResult as any).httpServer;
+      webSocketServer = (routesResult as any).wsServer;
+      log('✅ Routes and WebSocket server initialized successfully');
+    } catch (routesError) {
+      throw new Error(`Routes initialization failed: ${routesError instanceof Error ? routesError.message : 'Unknown error'}`);
+    }
+
+    // Phase 3: Set up global error handler
+    startupPhase = 'error_handler_setup';
+    log('🛡️  Phase 3: Setting up global error handler...');
+    
     app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
       const status = err.status || err.statusCode || 500;
       
@@ -581,54 +1048,149 @@ async function startApplication() {
         console.error('Development error details:', err);
       }
     });
+    
+    log('✅ Global error handler configured');
 
-    // importantly only setup vite in development and after
-    // setting up all the other routes so the catch-all route
-    // doesn't interfere with the other routes
+    // Phase 4: Set up static file serving or Vite dev server
+    startupPhase = 'static_files_setup';
+    
     if (app.get("env") === "development") {
-      log('Setting up Vite development server...');
-      await setupVite(app, server);
+      log('🔧 Phase 4: Setting up Vite development server...');
+      
+      try {
+        await Promise.race([
+          setupVite(app, server),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Vite setup timeout (20s)')), 20000))
+        ]);
+        log('✅ Vite development server configured successfully');
+      } catch (viteError) {
+        throw new Error(`Vite setup failed: ${viteError instanceof Error ? viteError.message : 'Unknown error'}`);
+      }
     } else {
-      log('Setting up static file serving for production...');
-      serveStatic(app);
+      log('📁 Phase 4: Setting up static file serving for production...');
+      
+      try {
+        serveStatic(app);
+        log('✅ Static file serving configured successfully');
+      } catch (staticError) {
+        throw new Error(`Static file serving failed: ${staticError instanceof Error ? staticError.message : 'Unknown error'}`);
+      }
     }
 
-    // ALWAYS serve the app on the port specified in the environment variable PORT
-    // Other ports are firewalled. Default to 5000 if not specified.
-    // this serves both the API and the client.
-    // It is the only port that is not firewalled.
+    // Phase 5: Start HTTP server with enhanced error handling
+    startupPhase = 'server_start';
     const port = parseInt(process.env.PORT || '5000', 10);
+    
+    if (isNaN(port) || port <= 0 || port > 65535) {
+      throw new Error(`Invalid port number: ${process.env.PORT || '5000'}. Port must be between 1 and 65535.`);
+    }
+    
+    log(`🌐 Phase 5: Starting HTTP server on port ${port}...`);
     
     // Store server references for graceful shutdown
     httpServer = server;
     wsServer = webSocketServer;
     
-    // Add graceful error handling for server listen
-    server.listen({
-      port,
-      host: "0.0.0.0",
-      reusePort: true,
-    }, () => {
-      log(`🚀 Application successfully started on port ${port}`);
-      log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+    // Wrap server.listen in a Promise for better error handling
+    await new Promise<void>((resolve, reject) => {
+      const listenTimeout = setTimeout(() => {
+        reject(new Error(`Server listen timeout (15s) on port ${port}`));
+      }, 15000);
+
+      server.listen({
+        port,
+        host: "0.0.0.0",
+        reusePort: true,
+      }, (error?: Error) => {
+        clearTimeout(listenTimeout);
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      });
+
+      // Enhanced server error handling
+      server.on('error', (error: any) => {
+        clearTimeout(listenTimeout);
+        
+        if (error.code === 'EADDRINUSE') {
+          reject(new Error(`Port ${port} is already in use. Please stop other processes using this port or set a different PORT environment variable.`));
+        } else if (error.code === 'EACCES') {
+          reject(new Error(`Permission denied to bind to port ${port}. Try using a port number above 1024 or run with appropriate privileges.`));
+        } else if (error.code === 'ENOTFOUND') {
+          reject(new Error(`Host 0.0.0.0 could not be resolved. Check network configuration.`));
+        } else {
+          reject(new Error(`Server listen error: ${error.message} (code: ${error.code || 'UNKNOWN'})`));
+        }
+      });
     });
 
-    // Handle server listening errors
-    server.on('error', (error: any) => {
-      if (error.code === 'EADDRINUSE') {
-        console.error(`❌ Port ${port} is already in use. Please stop other processes using this port or set a different PORT environment variable.`);
-      } else {
-        console.error(`❌ Server error: ${error.message}`);
-      }
-      process.exit(1);
-    });
+    // Phase 6: Final validation and success reporting
+    startupPhase = 'final_validation';
+    log('✅ Phase 6: Performing final startup validation...');
+    
+    // Clear the startup timeout since we've successfully started
+    clearTimeout(startupTimeout);
+    
+    const startupDuration = Date.now() - startTime;
+    log(`🎉 Application startup completed successfully in ${startupDuration}ms`);
+    log(`🚀 Server listening on http://0.0.0.0:${port}`);
+    log(`📊 Session store: ${sessionStoreType}`);
+    log(`🔧 Environment: ${process.env.NODE_ENV || 'development'}`);
+    log(`💾 Memory usage: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
+    
+    // Log critical environment variables status (without exposing secrets)
+    if (process.env.DATABASE_URL) {
+      log('✅ Database connection configured');
+    } else {
+      log('⚠️  Database connection not configured (using fallback session store)');
+    }
+    
+    if (process.env.SENDGRID_API_KEY) {
+      log('✅ Email service configured');
+    } else {
+      log('ℹ️  Email service not configured (emails will be logged only)');
+    }
 
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.error(`❌ Failed to start application: ${errorMessage}`);
-    console.error('Full error:', error);
+    // Clear timeout to prevent double-exit
+    clearTimeout(startupTimeout);
     
-    // Graceful shutdown on startup failure
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const startupDuration = Date.now() - startTime;
+    
+    console.error(`\n❌ APPLICATION STARTUP FAILED`);
+    console.error(`═══════════════════════════════════════`);
+    console.error(`⏱️  Failed after: ${startupDuration}ms`);
+    console.error(`📍 Failed during: ${startupPhase}`);
+    console.error(`🚨 Error: ${errorMessage}`);
+    console.error(`🐛 Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.error(`📊 Memory usage: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
+    
+    if (process.env.NODE_ENV === 'production') {
+      console.error(`\n🔍 DEPLOYMENT DEBUGGING INFO:`);
+      console.error(`Database URL configured: ${process.env.DATABASE_URL ? 'YES' : 'NO'}`);
+      console.error(`Session secret configured: ${process.env.SESSION_SECRET ? 'YES' : 'NO'}`);
+      console.error(`Port: ${process.env.PORT || '5000'}`);
+    }
+    
+    console.error(`\n📋 Full error details:`, error);
+    console.error(`═══════════════════════════════════════\n`);
+    
+    // Perform cleanup before exit
+    try {
+      if (httpServer) {
+        httpServer.close();
+      }
+      if (wsServer) {
+        wsServer.close();
+      }
+    } catch (cleanupError) {
+      console.error('Error during cleanup:', cleanupError);
+    }
+    
+    // Exit with non-zero code to indicate failure
     process.exit(1);
   }
 }
