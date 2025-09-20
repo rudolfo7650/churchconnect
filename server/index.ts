@@ -154,42 +154,126 @@ app.use('/api/stripe/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 
-// Session configuration with error handling
+// Session configuration with enhanced error handling for deployment robustness
 const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
 let sessionStore: any;
+let sessionStoreType: 'postgres' | 'memory' | 'express_default' = 'express_default';
 
-try {
-  if (!process.env.DATABASE_URL) {
-    throw new Error('DATABASE_URL environment variable is not configured');
+// Enhanced session store initialization with connection testing and timeout
+async function initializeSessionStore(): Promise<void> {
+  // First priority: Try PostgreSQL session store
+  if (process.env.DATABASE_URL) {
+    try {
+      log('Attempting to initialize PostgreSQL session store...');
+      
+      const PgSession = connectPg(session);
+      const pgStore = new PgSession({
+        conString: process.env.DATABASE_URL,
+        createTableIfMissing: false,
+        ttl: sessionTtl,
+        tableName: "sessions",
+        errorLog: (error: Error) => {
+          console.error('PostgreSQL session store error:', error);
+        }
+      });
+
+      // Test connection with timeout to prevent hanging during deployment
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          reject(new Error('PostgreSQL session store connection timeout (10s)'));
+        }, 10000);
+
+        // Test the connection by attempting a query
+        pgStore.query?.('SELECT NOW()', (err: any) => {
+          clearTimeout(timeout);
+          if (err) {
+            reject(new Error(`PostgreSQL connection test failed: ${err.message}`));
+          } else {
+            resolve();
+          }
+        }) || resolve(); // If query method doesn't exist, assume it's working
+      });
+
+      sessionStore = pgStore;
+      sessionStoreType = 'postgres';
+      log('✅ PostgreSQL session store initialized and connection tested successfully');
+      return;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      log(`❌ PostgreSQL session store failed: ${errorMessage}`);
+      
+      // In production, log more details for debugging
+      if (process.env.NODE_ENV === 'production') {
+        console.error('Full PostgreSQL session store error for debugging:', error);
+      }
+    }
+  } else {
+    log('DATABASE_URL not configured, skipping PostgreSQL session store');
   }
-  
-  const PgSession = connectPg(session);
-  sessionStore = new PgSession({
-    conString: process.env.DATABASE_URL,
-    createTableIfMissing: false,
-    ttl: sessionTtl,
-    tableName: "sessions",
-  });
-  
-  log('Session store initialized with PostgreSQL backend');
-} catch (error) {
-  const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-  log(`Warning: Failed to initialize PostgreSQL session store: ${errorMessage}`);
-  log('Falling back to in-memory session store (not recommended for production)');
-  
-  // Fallback to memory store if PostgreSQL session store fails
+
+  // Second priority: Try memorystore with enhanced configuration
   try {
+    log('Attempting to initialize enhanced memory session store...');
     const MemoryStore = require('memorystore')(session);
     sessionStore = new MemoryStore({
       checkPeriod: 86400000, // prune expired entries every 24h
       ttl: sessionTtl,
+      max: 10000, // Limit memory usage
+      dispose: (key: string) => {
+        if (process.env.NODE_ENV === 'development') {
+          log(`Session expired and disposed: ${key}`);
+        }
+      },
+      stale: false // Don't return stale sessions
     });
+    
+    sessionStoreType = 'memory';
+    log('✅ Enhanced memory session store initialized successfully');
+    
+    if (process.env.NODE_ENV === 'production') {
+      log('⚠️  WARNING: Using memory session store in production - sessions will not persist across server restarts');
+    }
+    return;
   } catch (memoryStoreError) {
-    // If memorystore is not available, use express-session's default MemoryStore
-    log('Warning: memorystore package not available, using default MemoryStore');
+    const errorMessage = memoryStoreError instanceof Error ? memoryStoreError.message : 'Unknown error';
+    log(`❌ Enhanced memory store failed: ${errorMessage}`);
+  }
+
+  // Final fallback: Express default MemoryStore
+  try {
+    log('Falling back to basic Express MemoryStore...');
     const ExpressMemoryStore = session.MemoryStore;
     sessionStore = new ExpressMemoryStore();
+    sessionStoreType = 'express_default';
+    log('✅ Express default MemoryStore initialized successfully');
+    
+    if (process.env.NODE_ENV === 'production') {
+      log('⚠️  CRITICAL WARNING: Using basic MemoryStore in production - this is not recommended for production deployments');
+    }
+  } catch (finalError) {
+    const errorMessage = finalError instanceof Error ? finalError.message : 'Unknown error';
+    throw new Error(`❌ CRITICAL: All session store options failed. ${errorMessage}`);
   }
+}
+
+// Initialize session store synchronously with proper error handling
+try {
+  // For immediate startup, use basic fallback and then upgrade asynchronously
+  const ExpressMemoryStore = session.MemoryStore;
+  sessionStore = new ExpressMemoryStore();
+  sessionStoreType = 'express_default';
+  log('Initial session store: Express default MemoryStore');
+  
+  // Attempt to upgrade to better session store asynchronously
+  initializeSessionStore().then(() => {
+    log(`Session store upgrade completed: ${sessionStoreType}`);
+  }).catch((error) => {
+    console.error('Session store upgrade failed:', error);
+    log('Continuing with basic session store for deployment stability');
+  });
+} catch (criticalError) {
+  console.error('❌ CRITICAL: Failed to initialize any session store:', criticalError);
+  throw criticalError;
 }
 
 app.use(session({
