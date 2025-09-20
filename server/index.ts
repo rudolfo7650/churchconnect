@@ -9,22 +9,93 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import "./seed"; // Initialize database with demo users
 
+// Process-level error handling for deployment robustness
+process.on('uncaughtException', (error) => {
+  console.error('❌ Uncaught Exception:', error);
+  console.error('Attempting graceful shutdown before exit');
+  gracefulShutdown('UNCAUGHT_EXCEPTION').catch(() => {
+    console.error('❌ Graceful shutdown failed, forcing exit');
+    process.exit(1);
+  });
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('❌ Unhandled Rejection at:', promise, 'reason:', reason);
+  console.error('Attempting graceful shutdown before exit');
+  gracefulShutdown('UNHANDLED_REJECTION').catch(() => {
+    console.error('❌ Graceful shutdown failed, forcing exit');
+    process.exit(1);
+  });
+});
+
+// Global server references for graceful shutdown
+let httpServer: any = null;
+let wsServer: any = null;
+
+// Graceful shutdown function
+const gracefulShutdown = async (signal: string) => {
+  console.log(`🛑 ${signal} received, shutting down gracefully`);
+  
+  // Set a timeout to force exit if graceful shutdown takes too long
+  const forceExitTimeout = setTimeout(() => {
+    console.error('❌ Graceful shutdown timed out, forcing exit');
+    process.exit(1);
+  }, 10000); // 10 second timeout
+  
+  try {
+    // Close WebSocket server first to stop new connections
+    if (wsServer) {
+      await new Promise<void>((resolve) => {
+        wsServer.close(() => {
+          console.log('✅ WebSocket server closed');
+          resolve();
+        });
+      });
+    }
+    
+    // Close HTTP server (this also closes attached WebSocket connections)
+    if (httpServer) {
+      await new Promise<void>((resolve) => {
+        httpServer.close(() => {
+          console.log('✅ HTTP server closed');
+          resolve();
+        });
+      });
+    }
+    
+    clearTimeout(forceExitTimeout);
+    console.log('✅ Graceful shutdown completed');
+    process.exit(0);
+  } catch (error) {
+    clearTimeout(forceExitTimeout);
+    console.error('❌ Error during graceful shutdown:', error);
+    process.exit(1);
+  }
+};
+
+// Graceful shutdown handlers
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
 const app = express();
 
 // SECURITY: Enable trust proxy for accurate rate limiting in Replit environment
 app.set('trust proxy', 1);
 
 // SECURITY: Add security headers with Helmet
+const isProduction = process.env.NODE_ENV === 'production';
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+      scriptSrc: isProduction 
+        ? ["'self'", "https://js.stripe.com"]
+        : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "ws:", "wss:"],
-      frameSrc: ["'none'"],
+      connectSrc: ["'self'", "https:", "ws:", "wss:"],
+      frameSrc: isProduction ? ["'self'", "https://js.stripe.com"] : ["'none'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
@@ -83,15 +154,43 @@ app.use('/api/stripe/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 
-// Session configuration
+// Session configuration with error handling
 const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
-const PgSession = connectPg(session);
-const sessionStore = new PgSession({
-  conString: process.env.DATABASE_URL,
-  createTableIfMissing: false,
-  ttl: sessionTtl,
-  tableName: "sessions",
-});
+let sessionStore: any;
+
+try {
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL environment variable is not configured');
+  }
+  
+  const PgSession = connectPg(session);
+  sessionStore = new PgSession({
+    conString: process.env.DATABASE_URL,
+    createTableIfMissing: false,
+    ttl: sessionTtl,
+    tableName: "sessions",
+  });
+  
+  log('Session store initialized with PostgreSQL backend');
+} catch (error) {
+  const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+  log(`Warning: Failed to initialize PostgreSQL session store: ${errorMessage}`);
+  log('Falling back to in-memory session store (not recommended for production)');
+  
+  // Fallback to memory store if PostgreSQL session store fails
+  try {
+    const MemoryStore = require('memorystore')(session);
+    sessionStore = new MemoryStore({
+      checkPeriod: 86400000, // prune expired entries every 24h
+      ttl: sessionTtl,
+    });
+  } catch (memoryStoreError) {
+    // If memorystore is not available, use express-session's default MemoryStore
+    log('Warning: memorystore package not available, using default MemoryStore');
+    const ExpressMemoryStore = session.MemoryStore;
+    sessionStore = new ExpressMemoryStore();
+  }
+}
 
 app.use(session({
   secret: process.env.SESSION_SECRET || 'church-connect-dev-secret',
@@ -176,6 +275,11 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
     
     // Always allow access to platform-settings endpoints for super admins
     if (req.path.startsWith('/api/super-admin/platform-settings')) {
+      return next();
+    }
+    
+    // Always allow access to health and readiness check endpoints for deployment monitoring
+    if (req.path === '/health' || req.path === '/ready') {
       return next();
     }
     
@@ -277,67 +381,173 @@ app.use('/uploads', express.static(path.resolve('server/uploads'), {
   }
 }));
 
-(async () => {
-  const server = await registerRoutes(app, sessionStore);
+// Health check endpoint for deployment monitoring (must be exempt from maintenance)
+app.get('/health', (req: Request, res: Response) => {
+  try {
+    // Basic health check with system status
+    const healthCheck = {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      environment: process.env.NODE_ENV || 'development',
+      memory: {
+        used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024 * 100) / 100,
+        total: Math.round(process.memoryUsage().heapTotal / 1024 / 1024 * 100) / 100,
+        external: Math.round(process.memoryUsage().external / 1024 / 1024 * 100) / 100,
+      },
+      version: process.version,
+    };
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
+    res.status(200).json(healthCheck);
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    res.status(503).json({
+      status: 'error',
+      timestamp: new Date().toISOString(),
+      error: errorMessage,
+    });
+  }
+});
+
+// Readiness check endpoint for deployment monitoring (must be exempt from maintenance)
+app.get('/ready', async (req: Request, res: Response) => {
+  try {
+    // Check if critical services are ready
+    let dbStatus = 'unknown';
     
-    // SECURITY: Sanitize error messages in production to prevent information leakage
-    let message = err.message || "Internal Server Error";
+    // Test database connection if we have one
+    if (process.env.DATABASE_URL) {
+      try {
+        // Import storage to test database connectivity
+        const { storage } = await import('./storage');
+        // Try a simple database operation to verify connectivity
+        await storage.getPlatformSettings();
+        dbStatus = 'connected';
+      } catch (dbError) {
+        dbStatus = 'disconnected';
+      }
+    } else {
+      dbStatus = 'not_configured';
+    }
+
+    const readinessCheck = {
+      status: dbStatus === 'disconnected' ? 'not_ready' : 'ready',
+      timestamp: new Date().toISOString(),
+      checks: {
+        database: dbStatus,
+        sessionStore: sessionStore ? 'initialized' : 'not_initialized',
+      },
+    };
+
+    const statusCode = readinessCheck.status === 'ready' ? 200 : 503;
+    res.status(statusCode).json(readinessCheck);
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    res.status(503).json({
+      status: 'not_ready',
+      timestamp: new Date().toISOString(),
+      error: errorMessage,
+    });
+  }
+});
+
+// Application startup with comprehensive error handling
+async function startApplication() {
+  try {
+    log('Starting application initialization...');
     
-    if (process.env.NODE_ENV === 'production') {
-      // Only expose generic messages in production unless it's a client error
-      if (status >= 500) {
-        message = "Internal Server Error";
-        // Log the actual error for debugging but don't expose it
-        console.error('Production error:', err);
-      } else if (status >= 400 && status < 500) {
-        // Keep client error messages but sanitize them
-        const allowedClientMessages = [
-          'Authentication required',
-          'Invalid credentials',
-          'Access denied',
-          'Resource not found',
-          'Invalid request',
-          'Too many requests',
-          'Payment required',
-          'Forbidden'
-        ];
-        
-        if (!allowedClientMessages.some(allowed => message.toLowerCase().includes(allowed.toLowerCase()))) {
-          message = "Bad Request";
+    const { httpServer: server, wsServer: webSocketServer } = await registerRoutes(app, sessionStore);
+    log('Routes registered successfully');
+
+    app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+      const status = err.status || err.statusCode || 500;
+      
+      // SECURITY: Sanitize error messages in production to prevent information leakage
+      let message = err.message || "Internal Server Error";
+      
+      if (process.env.NODE_ENV === 'production') {
+        // Only expose generic messages in production unless it's a client error
+        if (status >= 500) {
+          message = "Internal Server Error";
+          // Log the actual error for debugging but don't expose it
+          console.error('Production error:', err);
+        } else if (status >= 400 && status < 500) {
+          // Keep client error messages but sanitize them
+          const allowedClientMessages = [
+            'Authentication required',
+            'Invalid credentials',
+            'Access denied',
+            'Resource not found',
+            'Invalid request',
+            'Too many requests',
+            'Payment required',
+            'Forbidden'
+          ];
+          
+          if (!allowedClientMessages.some(allowed => message.toLowerCase().includes(allowed.toLowerCase()))) {
+            message = "Bad Request";
+          }
         }
       }
+
+      res.status(status).json({ message });
+      
+      // In development, log the full error for debugging but don't rethrow
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('Development error details:', err);
+      }
+    });
+
+    // importantly only setup vite in development and after
+    // setting up all the other routes so the catch-all route
+    // doesn't interfere with the other routes
+    if (app.get("env") === "development") {
+      log('Setting up Vite development server...');
+      await setupVite(app, server);
+    } else {
+      log('Setting up static file serving for production...');
+      serveStatic(app);
     }
 
-    res.status(status).json({ message });
+    // ALWAYS serve the app on the port specified in the environment variable PORT
+    // Other ports are firewalled. Default to 5000 if not specified.
+    // this serves both the API and the client.
+    // It is the only port that is not firewalled.
+    const port = parseInt(process.env.PORT || '5000', 10);
     
-    // In development, still throw the error for debugging
-    if (process.env.NODE_ENV !== 'production') {
-      throw err;
-    }
-  });
+    // Store server references for graceful shutdown
+    httpServer = server;
+    wsServer = webSocketServer;
+    
+    // Add graceful error handling for server listen
+    server.listen({
+      port,
+      host: "0.0.0.0",
+      reusePort: true,
+    }, () => {
+      log(`🚀 Application successfully started on port ${port}`);
+      log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+    });
 
-  // importantly only setup vite in development and after
-  // setting up all the other routes so the catch-all route
-  // doesn't interfere with the other routes
-  if (app.get("env") === "development") {
-    await setupVite(app, server);
-  } else {
-    serveStatic(app);
+    // Handle server listening errors
+    server.on('error', (error: any) => {
+      if (error.code === 'EADDRINUSE') {
+        console.error(`❌ Port ${port} is already in use. Please stop other processes using this port or set a different PORT environment variable.`);
+      } else {
+        console.error(`❌ Server error: ${error.message}`);
+      }
+      process.exit(1);
+    });
+
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.error(`❌ Failed to start application: ${errorMessage}`);
+    console.error('Full error:', error);
+    
+    // Graceful shutdown on startup failure
+    process.exit(1);
   }
+}
 
-  // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = parseInt(process.env.PORT || '5000', 10);
-  server.listen({
-    port,
-    host: "0.0.0.0",
-    reusePort: true,
-  }, () => {
-    log(`serving on port ${port}`);
-  });
-})();
+// Start the application
+startApplication();

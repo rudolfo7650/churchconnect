@@ -40,7 +40,7 @@ const upload = multer({
   },
 });
 
-export async function registerRoutes(app: Express, sessionStore?: any): Promise<Server> {
+export async function registerRoutes(app: Express, sessionStore?: any): Promise<{ httpServer: Server, wsServer: any }> {
   // Registration route for new users
   app.post('/api/auth/register', async (req, res) => {
     try {
@@ -3318,5 +3318,5 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
 
   console.log('WebSocket server initialized for real-time chat synchronization');
 
-  return httpServer;
+  return { httpServer, wsServer: wss };
 }
