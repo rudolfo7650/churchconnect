@@ -28,6 +28,9 @@ export const transactionTypeEnum = pgEnum('transaction_type', ['donation', 'tick
 export const subscriptionStatusEnum = pgEnum('subscription_status', ['active', 'past_due', 'canceled', 'unpaid']);
 export const reminderTypeEnum = pgEnum('reminder_type', ['donation', 'subscription', 'payment', 'general']);
 export const reminderStatusEnum = pgEnum('reminder_status', ['pending', 'sent', 'completed', 'cancelled']);
+export const reminderFrequencyEnum = pgEnum("reminder_frequency", ["once", "daily", "weekly", "monthly"]);
+export const reminderTriggerEnum = pgEnum("reminder_trigger", ["before_due", "after_due", "both"]);
+export const automationStatusEnum = pgEnum("automation_status", ["active", "paused", "disabled"]);
 
 // Session storage table (required for Replit Auth)
 export const sessions = pgTable(
@@ -406,6 +409,80 @@ export const paymentReminders = pgTable("payment_reminders", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Automatic payment reminder configurations
+export const automaticReminderConfigs = pgTable("automatic_reminder_configs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  churchId: varchar("church_id").references(() => churches.id), // null for global settings
+  name: text("name").notNull(),
+  description: text("description"),
+  reminderType: reminderTypeEnum("reminder_type").notNull(),
+  isEnabled: boolean("is_enabled").default(true),
+  status: automationStatusEnum("status").default("active"),
+  
+  // Trigger conditions
+  triggerType: reminderTriggerEnum("trigger_type").default("after_due"),
+  daysBefore: integer("days_before").default(0), // Send X days before due
+  daysAfter: integer("days_after").default(1), // Send X days after due
+  
+  // Frequency and limits
+  frequency: reminderFrequencyEnum("frequency").default("once"),
+  maxReminders: integer("max_reminders").default(3),
+  reminderInterval: integer("reminder_interval").default(7), // Days between reminders
+  
+  // Delivery channels
+  sendEmail: boolean("send_email").default(true),
+  sendSms: boolean("send_sms").default(false),
+  sendInternal: boolean("send_internal").default(true),
+  
+  // Template content
+  emailSubject: text("email_subject"),
+  emailTemplate: text("email_template"),
+  smsTemplate: text("sms_template"),
+  internalTemplate: text("internal_template"),
+  
+  // Automation metadata
+  lastProcessed: timestamp("last_processed"),
+  nextProcessingTime: timestamp("next_processing_time"),
+  totalRemindersSent: integer("total_reminders_sent").default(0),
+  totalRecipients: integer("total_recipients").default(0),
+  successRate: decimal("success_rate", { precision: 5, scale: 2 }).default("0.00"),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Automatic reminder executions (audit trail for automation)
+export const automaticReminderExecutions = pgTable("automatic_reminder_executions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  configId: varchar("config_id").references(() => automaticReminderConfigs.id).notNull(),
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  subscriptionId: varchar("subscription_id").references(() => churchSubscriptions.id),
+  
+  // Execution details
+  executionType: text("execution_type").notNull(), // "scheduled", "manual", "triggered"
+  triggerReason: text("trigger_reason"), // "overdue_payment", "approaching_due", etc.
+  recipientsCount: integer("recipients_count").default(0),
+  
+  // Channel results
+  emailsSent: integer("emails_sent").default(0),
+  emailsSuccessful: integer("emails_successful").default(0),
+  emailsFailed: integer("emails_failed").default(0),
+  smssSent: integer("smss_sent").default(0),
+  smssSuccessful: integer("smss_successful").default(0),
+  smssFailed: integer("smss_failed").default(0),
+  internalsSent: integer("internals_sent").default(0),
+  internalsSuccessful: integer("internals_successful").default(0),
+  internalsFailed: integer("internals_failed").default(0),
+  
+  // Execution metadata
+  startedAt: timestamp("started_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+  errorMessage: text("error_message"),
+  executionStatus: text("execution_status").default("pending"), // "pending", "running", "completed", "failed"
+  
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Commission settings (per church or global)
 export const commissionSettings = pgTable("commission_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -518,6 +595,24 @@ export const insertDonationSchema = createInsertSchema(donations).omit({
   emailReceiptSent: true,
   createdAt: true,
   updatedAt: true,
+});
+
+export const insertAutomaticReminderConfigSchema = createInsertSchema(automaticReminderConfigs).omit({
+  id: true,
+  lastProcessed: true,
+  nextProcessingTime: true,
+  totalRemindersSent: true,
+  totalRecipients: true,
+  successRate: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertAutomaticReminderExecutionSchema = createInsertSchema(automaticReminderExecutions).omit({
+  id: true,
+  startedAt: true,
+  completedAt: true,
+  createdAt: true,
 });
 
 export const insertSubscriptionPlanSchema = createInsertSchema(subscriptionPlans).omit({
