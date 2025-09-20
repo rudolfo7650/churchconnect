@@ -26,6 +26,8 @@ export const donationTypeEnum = pgEnum('donation_type', ['one_time', 'recurring'
 export const donationFrequencyEnum = pgEnum('donation_frequency', ['weekly', 'monthly', 'quarterly', 'yearly']);
 export const transactionTypeEnum = pgEnum('transaction_type', ['donation', 'ticket', 'product', 'subscription']);
 export const subscriptionStatusEnum = pgEnum('subscription_status', ['active', 'past_due', 'canceled', 'unpaid']);
+export const reminderTypeEnum = pgEnum('reminder_type', ['donation', 'subscription', 'payment', 'general']);
+export const reminderStatusEnum = pgEnum('reminder_status', ['pending', 'sent', 'completed', 'cancelled']);
 
 // Session storage table (required for Replit Auth)
 export const sessions = pgTable(
@@ -375,6 +377,35 @@ export const transactions = pgTable("transactions", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Payment reminders table (for tracking overdue payments and notifications)
+export const paymentReminders = pgTable("payment_reminders", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  churchId: varchar("church_id").references(() => churches.id).notNull(),
+  userId: varchar("user_id").references(() => users.id), // Optional - can be general church reminder
+  reminderType: reminderTypeEnum("reminder_type").notNull(),
+  relatedId: varchar("related_id"), // ID of related donation, subscription, transaction, etc.
+  amount: decimal("amount", { precision: 10, scale: 2 }),
+  currency: varchar("currency").default("usd"),
+  dueDate: timestamp("due_date").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  reminderStatus: reminderStatusEnum("reminder_status").default("pending"),
+  priority: priorityEnum("priority").default("medium"),
+  emailSent: boolean("email_sent").default(false),
+  emailSentAt: timestamp("email_sent_at"),
+  smsSent: boolean("sms_sent").default(false),
+  smsSentAt: timestamp("sms_sent_at"),
+  lastReminderSent: timestamp("last_reminder_sent"),
+  reminderCount: integer("reminder_count").default(0),
+  maxReminders: integer("max_reminders").default(3),
+  isActive: boolean("is_active").default(true),
+  resolvedAt: timestamp("resolved_at"),
+  resolvedBy: varchar("resolved_by").references(() => users.id),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Commission settings (per church or global)
 export const commissionSettings = pgTable("commission_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -513,6 +544,20 @@ export const insertCommissionSettingSchema = createInsertSchema(commissionSettin
   updatedAt: true,
 });
 
+export const insertPaymentReminderSchema = createInsertSchema(paymentReminders).omit({
+  id: true,
+  emailSent: true,
+  emailSentAt: true,
+  smsSent: true,
+  smsSentAt: true,
+  lastReminderSent: true,
+  reminderCount: true,
+  resolvedAt: true,
+  resolvedBy: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export const insertPaymentProviderSchema = createInsertSchema(paymentProviders).omit({
   id: true,
   isConnected: true,
@@ -564,6 +609,9 @@ export type InsertTransaction = z.infer<typeof insertTransactionSchema>;
 
 export type CommissionSetting = typeof commissionSettings.$inferSelect;
 export type InsertCommissionSetting = z.infer<typeof insertCommissionSettingSchema>;
+
+export type PaymentReminder = typeof paymentReminders.$inferSelect;
+export type InsertPaymentReminder = z.infer<typeof insertPaymentReminderSchema>;
 
 export type PaymentProvider = typeof paymentProviders.$inferSelect;
 export type InsertPaymentProvider = z.infer<typeof insertPaymentProviderSchema>;
