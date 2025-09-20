@@ -84,7 +84,9 @@ import {
   UserCheck,
   Lock,
   LogIn,
-  Layout
+  Layout,
+  MessageSquare,
+  Send
 } from "lucide-react";
 import type { 
   User, 
@@ -150,6 +152,10 @@ export default function SuperAdminDashboard() {
   const [subscriptionSearchQuery, setSubscriptionSearchQuery] = useState('');
   const [planStatusFilter, setPlanStatusFilter] = useState<string>('all');
   const [subscriptionStatusFilter, setSubscriptionStatusFilter] = useState<string>('all');
+  
+  // Payment reminder state
+  const [reminderDialogOpen, setReminderDialogOpen] = useState(false);
+  const [selectedSubscriptionForReminder, setSelectedSubscriptionForReminder] = useState<any>(null);
 
   // Payment provider management state
   const [paymentProviderSearchQuery, setPaymentProviderSearchQuery] = useState('');
@@ -446,6 +452,45 @@ export default function SuperAdminDashboard() {
       toast({
         title: "Error",
         description: error.message || "Failed to update subscription plan",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Payment reminder mutation
+  const sendReminderMutation = useMutation({
+    mutationFn: async ({ subscriptionId, reminderType }: { subscriptionId: string; reminderType: 'email' | 'sms' | 'internal' | 'all' }) => {
+      return apiRequest('POST', `/api/super-admin/church-subscriptions/${subscriptionId}/send-reminder`, { reminderType });
+    },
+    onSuccess: (data: any) => {
+      const { success, details } = data;
+      const { emailsSent = 0, smsSent = 0, internalSent = 0, totalSent = 0, errorCount = 0 } = details || {};
+      
+      if (success) {
+        const resultParts = [];
+        if (emailsSent > 0) resultParts.push(`${emailsSent} email(s)`);
+        if (smsSent > 0) resultParts.push(`${smsSent} SMS`);
+        if (internalSent > 0) resultParts.push(`${internalSent} internal`);
+        
+        toast({
+          title: "Success",
+          description: `Payment reminder sent successfully! ${resultParts.join(', ')} (Total: ${totalSent})`
+        });
+      } else {
+        toast({
+          title: "Partial Success",
+          description: `Some reminders failed. Sent: ${totalSent}, Errors: ${errorCount}`,
+          variant: "destructive"
+        });
+      }
+      
+      setReminderDialogOpen(false);
+      setSelectedSubscriptionForReminder(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send payment reminder",
         variant: "destructive"
       });
     }
@@ -4059,6 +4104,17 @@ export default function SuperAdminDashboard() {
                                     size="sm" 
                                     variant="outline" 
                                     onClick={() => {
+                                      setSelectedSubscriptionForReminder(subscription);
+                                      setReminderDialogOpen(true);
+                                    }}
+                                    data-testid={`button-send-reminder-${subscription.id}`}
+                                  >
+                                    <Mail className="h-4 w-4" />
+                                  </Button>
+                                  <Button 
+                                    size="sm" 
+                                    variant="outline" 
+                                    onClick={() => {
                                       toast({
                                         title: "Manage Subscription",
                                         description: "Subscription management interface coming soon!"
@@ -4067,18 +4123,6 @@ export default function SuperAdminDashboard() {
                                     data-testid={`button-manage-subscription-${subscription.id}`}
                                   >
                                     <Edit className="h-4 w-4" />
-                                  </Button>
-                                  <Button 
-                                    size="sm" 
-                                    variant="outline"
-                                    onClick={() => {
-                                      toast({
-                                        title: "More Options",
-                                        description: "Additional subscription options coming soon!"
-                                      });
-                                    }}
-                                  >
-                                    <MoreHorizontal className="h-4 w-4" />
                                   </Button>
                                 </div>
                               </TableCell>
@@ -4091,6 +4135,92 @@ export default function SuperAdminDashboard() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Payment Reminder Dialog */}
+            <Dialog open={reminderDialogOpen} onOpenChange={setReminderDialogOpen}>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Send Payment Reminder</DialogTitle>
+                  <DialogDescription>
+                    Send a payment reminder to the church administrators for this subscription.
+                  </DialogDescription>
+                </DialogHeader>
+                {selectedSubscriptionForReminder && (
+                  <div className="space-y-4">
+                    <div className="p-4 bg-muted rounded-lg">
+                      <h4 className="font-medium mb-2">Subscription Details</h4>
+                      <div className="text-sm space-y-1">
+                        <p><strong>Church:</strong> {churches.find(c => c.id === selectedSubscriptionForReminder.churchId)?.name || 'Unknown'}</p>
+                        <p><strong>Plan:</strong> {subscriptionPlans.find(p => p.id === selectedSubscriptionForReminder.planId)?.name || 'Unknown'}</p>
+                        <p><strong>Status:</strong> {selectedSubscriptionForReminder.status}</p>
+                        {selectedSubscriptionForReminder.currentPeriodEnd && (
+                          <p><strong>Due Date:</strong> {new Date(selectedSubscriptionForReminder.currentPeriodEnd).toLocaleDateString()}</p>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 gap-3">
+                      <Button
+                        onClick={() => sendReminderMutation.mutate({ 
+                          subscriptionId: selectedSubscriptionForReminder.id, 
+                          reminderType: 'email' 
+                        })}
+                        disabled={sendReminderMutation.isPending}
+                        data-testid="button-send-email-reminder"
+                      >
+                        <Mail className="h-4 w-4 mr-2" />
+                        Email
+                      </Button>
+                      
+                      <Button
+                        variant="outline"
+                        onClick={() => sendReminderMutation.mutate({ 
+                          subscriptionId: selectedSubscriptionForReminder.id, 
+                          reminderType: 'sms' 
+                        })}
+                        disabled={sendReminderMutation.isPending}
+                        data-testid="button-send-sms-reminder"
+                      >
+                        <MessageSquare className="h-4 w-4 mr-2" />
+                        SMS
+                      </Button>
+                      
+                      <Button
+                        variant="outline"
+                        onClick={() => sendReminderMutation.mutate({ 
+                          subscriptionId: selectedSubscriptionForReminder.id, 
+                          reminderType: 'internal' 
+                        })}
+                        disabled={sendReminderMutation.isPending}
+                        data-testid="button-send-internal-reminder"
+                      >
+                        <Bell className="h-4 w-4 mr-2" />
+                        Internal
+                      </Button>
+                      
+                      <Button
+                        variant="default"
+                        onClick={() => sendReminderMutation.mutate({ 
+                          subscriptionId: selectedSubscriptionForReminder.id, 
+                          reminderType: 'all' 
+                        })}
+                        disabled={sendReminderMutation.isPending}
+                        data-testid="button-send-all-reminders"
+                      >
+                        <Send className="h-4 w-4 mr-2" />
+                        All Methods
+                      </Button>
+                    </div>
+                    
+                    {sendReminderMutation.isPending && (
+                      <div className="text-center text-sm text-muted-foreground">
+                        Sending reminder...
+                      </div>
+                    )}
+                  </div>
+                )}
+              </DialogContent>
+            </Dialog>
           </>
         )}
 

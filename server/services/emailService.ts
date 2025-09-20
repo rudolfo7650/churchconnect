@@ -110,6 +110,62 @@ export const emailTemplates = {
       </div>
     `,
     text: `Welcome to ${churchName} on Church Connect! You now have access to events, prayer requests, announcements, messaging, and more.`
+  }),
+
+  paymentReminder: (churchName: string, planName: string, amount: string, dueDate: string, planInterval: string) => ({
+    subject: `Payment Reminder: ${churchName} Subscription Due`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #2563eb; border-bottom: 2px solid #2563eb; padding-bottom: 10px;">
+          Church Subscription Payment Reminder
+        </h2>
+        
+        <p>Dear Church Administrator,</p>
+        
+        <p>This is a friendly reminder that your church subscription payment is due.</p>
+        
+        <div style="background-color: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0;">
+          <h3 style="margin-top: 0; color: #374151;">Subscription Details:</h3>
+          <ul style="list-style: none; padding: 0;">
+            <li><strong>Church:</strong> ${churchName}</li>
+            <li><strong>Plan:</strong> ${planName}</li>
+            <li><strong>Amount:</strong> $${amount}/${planInterval}</li>
+            <li><strong>Due Date:</strong> ${dueDate}</li>
+          </ul>
+        </div>
+        
+        <p>Please ensure your payment is processed to avoid any interruption to your church management services.</p>
+        
+        <div style="margin: 30px 0; padding: 15px; background-color: #eff6ff; border-left: 4px solid #2563eb;">
+          <p style="margin: 0;"><strong>Need assistance?</strong> Please contact our support team if you have any questions about your subscription or payment.</p>
+        </div>
+        
+        <p>Thank you for using our church management platform.</p>
+        
+        <p style="color: #6b7280; font-size: 14px; margin-top: 30px;">
+          Best regards,<br>
+          Church Management Platform Team
+        </p>
+      </div>
+    `,
+    text: `Church Subscription Payment Reminder
+
+Dear Church Administrator,
+
+This is a friendly reminder that your church subscription payment is due.
+
+Subscription Details:
+- Church: ${churchName}
+- Plan: ${planName} 
+- Amount: $${amount}/${planInterval}
+- Due Date: ${dueDate}
+
+Please ensure your payment is processed to avoid any interruption to your church management services.
+
+Thank you for using our church management platform.
+
+Best regards,
+Church Management Platform Team`
   })
 };
 
@@ -142,6 +198,26 @@ export async function sendDonationReceipt(userEmail: string, donorName: string, 
   const template = emailTemplates.donationReceipt(donorName, amount, churchName, transactionId);
   return sendEmail({
     to: userEmail,
+    from: fromEmail,
+    subject: template.subject,
+    html: template.html,
+    text: template.text
+  });
+}
+
+// Helper function to send payment reminder
+export async function sendPaymentReminderEmail(
+  churchAdminEmail: string,
+  churchName: string,
+  planName: string,
+  amount: string,
+  dueDate: string,
+  planInterval: string,
+  fromEmail: string = 'noreply@churchconnect.com'
+): Promise<boolean> {
+  const template = emailTemplates.paymentReminder(churchName, planName, amount, dueDate, planInterval);
+  return sendEmail({
+    to: churchAdminEmail,
     from: fromEmail,
     subject: template.subject,
     html: template.html,

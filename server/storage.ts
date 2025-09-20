@@ -203,7 +203,10 @@ export interface IStorage {
   
   // Subscription management operations
   getAllSubscriptionPlans(): Promise<SubscriptionPlan[]>;
+  getSubscriptionPlan(planId: string): Promise<SubscriptionPlan | undefined>;
   getAllChurchSubscriptions(): Promise<ChurchSubscription[]>;
+  getChurchSubscription(subscriptionId: string): Promise<ChurchSubscription | undefined>;
+  getChurchAdmins(churchId: string): Promise<User[]>;
   createSubscriptionPlan(plan: InsertSubscriptionPlan): Promise<SubscriptionPlan>;
   updateSubscriptionPlan(planId: string, updates: Partial<InsertSubscriptionPlan>): Promise<SubscriptionPlan>;
   deleteSubscriptionPlan(planId: string): Promise<void>;
@@ -1768,6 +1771,30 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(churchSubscriptions)
       .orderBy(desc(churchSubscriptions.createdAt));
+  }
+
+  async getSubscriptionPlan(planId: string): Promise<SubscriptionPlan | undefined> {
+    const [plan] = await db
+      .select()
+      .from(subscriptionPlans)
+      .where(eq(subscriptionPlans.id, planId));
+    return plan;
+  }
+
+  async getChurchSubscription(subscriptionId: string): Promise<ChurchSubscription | undefined> {
+    const [subscription] = await db
+      .select()
+      .from(churchSubscriptions)
+      .where(eq(churchSubscriptions.id, subscriptionId));
+    return subscription;
+  }
+
+  async getChurchAdmins(churchId: string): Promise<User[]> {
+    return await db
+      .select()
+      .from(users)
+      .where(and(eq(users.churchId, churchId), eq(users.role, 'churchAdmin')))
+      .orderBy(users.createdAt);
   }
 
   async createSubscriptionPlan(plan: InsertSubscriptionPlan): Promise<SubscriptionPlan> {

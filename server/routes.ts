@@ -2119,6 +2119,257 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     }
   });
 
+  // Send payment reminder for church subscription (super admin only)
+  app.post('/api/super-admin/church-subscriptions/:subscriptionId/send-reminder', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      // Validate params and body
+      const paramsSchema = z.object({
+        subscriptionId: z.string().uuid()
+      });
+      
+      const reminderSchema = z.object({
+        reminderType: z.enum(['email', 'sms', 'internal', 'all'])
+      });
+      
+      const paramsResult = paramsSchema.safeParse(req.params);
+      const bodyResult = reminderSchema.safeParse(req.body);
+      
+      if (!paramsResult.success) {
+        return res.status(400).json({ 
+          message: 'Invalid subscription ID', 
+          errors: paramsResult.error.errors 
+        });
+      }
+      
+      if (!bodyResult.success) {
+        return res.status(400).json({ 
+          message: 'Invalid reminder type', 
+          errors: bodyResult.error.errors 
+        });
+      }
+      
+      const { subscriptionId } = paramsResult.data;
+      const { reminderType } = bodyResult.data;
+
+      // Get the subscription details
+      const subscription = await storage.getChurchSubscription(subscriptionId);
+      if (!subscription) {
+        return res.status(404).json({ message: 'Church subscription not found' });
+      }
+
+      // Get the church details
+      const church = await storage.getChurch(subscription.churchId);
+      if (!church) {
+        return res.status(404).json({ message: 'Church not found' });
+      }
+
+      // Get the subscription plan details
+      const plan = await storage.getSubscriptionPlan(subscription.planId);
+      if (!plan) {
+        return res.status(404).json({ message: 'Subscription plan not found' });
+      }
+
+      // Get church admin emails
+      const churchAdmins = await storage.getChurchAdmins(subscription.churchId);
+      if (!churchAdmins || churchAdmins.length === 0) {
+        return res.status(404).json({ message: 'No church administrators found' });
+      }
+
+      let emailsSent = 0;
+      let smsSent = 0;
+      let internalSent = 0;
+      let errors: string[] = [];
+      const auditRecords: string[] = [];
+
+      // Send reminders based on type
+      if (reminderType === 'email' || reminderType === 'all') {
+        const { sendPaymentReminderEmail } = await import('./services/emailService');
+        
+        for (const admin of churchAdmins) {
+          let success = false;
+          let errorMsg = '';
+          
+          try {
+            const dueDate = subscription.currentPeriodEnd 
+              ? new Date(subscription.currentPeriodEnd).toLocaleDateString() 
+              : 'Not set';
+            
+            success = await sendPaymentReminderEmail(
+              admin.email,
+              church.name,
+              plan.name,
+              plan.price || '0',
+              dueDate,
+              plan.billingInterval || 'monthly'
+            );
+            
+            if (success) {
+              emailsSent++;
+            } else {
+              errorMsg = 'Email delivery failed';
+              errors.push(`Failed to send email to admin`);
+            }
+          } catch (error) {
+            console.error(`Error sending reminder email to admin:`, error);
+            errorMsg = `Email error: ${error}`;
+            errors.push(`Error sending email to admin`);
+          }
+          
+          // Create audit record for this email attempt
+          try {
+            const auditRecord = await storage.createPaymentReminder({
+              title: `Email Reminder: ${church.name} Subscription`,
+              churchId: subscription.churchId,
+              reminderType: 'subscription' as const,
+              dueDate: subscription.currentPeriodEnd || new Date(),
+              description: `Email reminder sent to admin for ${plan.name} subscription (${success ? 'Success' : 'Failed'})${errorMsg ? ': ' + errorMsg : ''}`,
+              amount: parseFloat(plan.price || '0'),
+              currency: plan.currency || 'USD',
+              isActive: true,
+              emailSent: success,
+              smsSent: false,
+              reminderStatus: success ? 'sent' as const : 'failed' as const,
+              reminderCount: 1,
+              subscriptionId: subscriptionId
+            });
+            auditRecords.push(auditRecord.id);
+          } catch (auditError) {
+            console.error('Failed to create email audit record:', auditError);
+          }
+        }
+      }
+
+      // SMS reminders 
+      if (reminderType === 'sms' || reminderType === 'all') {
+        const { sendPaymentReminderSms } = await import('./services/smsService');
+        
+        let success = false;
+        let errorMsg = '';
+        
+        // Use church phone number for SMS since users don't have phone numbers in the current schema
+        if (church.phone && church.phone.trim() !== '') {
+          try {
+            const dueDate = subscription.currentPeriodEnd 
+              ? new Date(subscription.currentPeriodEnd).toLocaleDateString() 
+              : 'Not set';
+            
+            success = await sendPaymentReminderSms(
+              church.phone,
+              church.name,
+              plan.name,
+              plan.price || '0',
+              dueDate,
+              plan.billingInterval || 'monthly'
+            );
+            
+            if (success) {
+              smsSent++;
+            } else {
+              errorMsg = 'SMS delivery failed';
+              errors.push(`Failed to send SMS to church`);
+            }
+          } catch (error) {
+            console.error(`Error sending reminder SMS to church:`, error);
+            errorMsg = `SMS error: ${error}`;
+            errors.push(`Error sending SMS to church`);
+          }
+        } else {
+          errorMsg = 'Church phone number not available';
+          errors.push('Church phone number not available for SMS');
+        }
+        
+        // Create audit record for this SMS attempt
+        try {
+          const auditRecord = await storage.createPaymentReminder({
+            title: `SMS Reminder: ${church.name} Subscription`,
+            churchId: subscription.churchId,
+            reminderType: 'subscription' as const,
+            dueDate: subscription.currentPeriodEnd || new Date(),
+            description: `SMS reminder sent to church for ${plan.name} subscription (${success ? 'Success' : 'Failed'})${errorMsg ? ': ' + errorMsg : ''}`,
+            amount: parseFloat(plan.price || '0'),
+            currency: plan.currency || 'USD',
+            isActive: true,
+            emailSent: false,
+            smsSent: success,
+            reminderStatus: success ? 'sent' as const : 'failed' as const,
+            reminderCount: 1,
+            subscriptionId: subscriptionId
+          });
+          auditRecords.push(auditRecord.id);
+        } catch (auditError) {
+          console.error('Failed to create SMS audit record:', auditError);
+        }
+      }
+
+      // Internal message reminders
+      if (reminderType === 'internal' || reminderType === 'all') {
+        let success = false;
+        let errorMsg = '';
+        
+        try {
+          // Create internal payment reminder record
+          const reminderData = {
+            title: `Internal Reminder: ${church.name} Subscription`,
+            churchId: subscription.churchId,
+            reminderType: 'subscription' as const,
+            dueDate: subscription.currentPeriodEnd || new Date(),
+            description: `Internal payment reminder created for ${plan.name} subscription - visible in church admin dashboard`,
+            amount: parseFloat(plan.price || '0'),
+            currency: plan.currency || 'USD',
+            isActive: true,
+            emailSent: false,
+            smsSent: false,
+            reminderStatus: 'sent' as const,
+            reminderCount: 1,
+            subscriptionId: subscriptionId
+          };
+          
+          const reminder = await storage.createPaymentReminder(reminderData);
+          if (reminder) {
+            internalSent = 1;
+            success = true;
+            auditRecords.push(reminder.id);
+          }
+        } catch (error) {
+          console.error('Error creating internal reminder record:', error);
+          errorMsg = `Internal reminder error: ${error}`;
+          errors.push('Failed to create internal reminder');
+        }
+      }
+
+      // Determine overall success
+      const totalSent = emailsSent + smsSent + internalSent;
+      const success = totalSent > 0;
+
+      // Log the reminder activity with audit record count
+      console.log(`Payment reminder sent to ${church.name} for subscription ${subscriptionId}: ${totalSent} successful, ${auditRecords.length} audit records created`);
+
+      res.json({
+        success,
+        message: success 
+          ? `Payment reminder sent successfully` 
+          : `Payment reminder failed`,
+        details: {
+          emailsSent,
+          smsSent,
+          internalSent,
+          totalSent,
+          totalAdmins: churchAdmins.length,
+          errorCount: errors.length,
+          auditRecords: auditRecords.length,
+          reminderType,
+          churchName: church.name,
+          subscriptionPlan: plan.name,
+          ...(errors.length > 0 && { errors: errors })
+        }
+      });
+
+    } catch (error) {
+      console.error('Send payment reminder error:', error);
+      res.status(500).json({ message: 'Failed to send payment reminder' });
+    }
+  });
+
   // Platform Settings management routes (Super Admin only)
   
   // GET /api/super-admin/platform-settings - Get platform settings
