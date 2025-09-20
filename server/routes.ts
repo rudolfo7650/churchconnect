@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer } from "ws";
 import { storage } from "./storage";
-import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema, users, insertDashboardFeatureSettingsSchema, insertUserPermissionOverrideSchema } from "@shared/schema";
+import { insertEventSchema, insertEventApiSchema, insertEventRequestSchema, insertPrayerRequestSchema, insertAnnouncementSchema, insertChurchSchema, insertMilestoneSchema, insertTicketSchema, insertAccessLogSchema, insertUserFavoriteSchema, updateUserProfileSchema, updateUserSettingsSchema, updateMilestoneSchema, users, insertDashboardFeatureSettingsSchema, insertUserPermissionOverrideSchema, insertPaymentReminderSchema } from "@shared/schema";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { sendWelcomeEmail } from "./services/emailService";
@@ -2670,6 +2670,290 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     } catch (error: any) {
       console.error('Test payment provider connection error:', error);
       res.status(500).json({ message: 'Failed to test payment provider connection' });
+    }
+  });
+
+  // =====================================================
+  // 💰 PAYMENT REMINDER MANAGEMENT ENDPOINTS
+  // =====================================================
+
+  // Church Admin Payment Reminders - Get reminders for their church (Super Admin gets all)
+  app.get('/api/payment-reminders', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      // Super admin can see all reminders across churches
+      if (req.userRole === 'superAdmin') {
+        const reminders = await storage.getAllPaymentReminders();
+        res.json(reminders);
+      } else {
+        // Church admin sees only their church's reminders
+        const reminders = await storage.getPaymentRemindersByChurch(req.session.churchId);
+        res.json(reminders);
+      }
+    } catch (error: any) {
+      console.error('Get payment reminders error:', error);
+      res.status(500).json({ message: 'Failed to get payment reminders' });
+    }
+  });
+
+  // Church Admin - Create payment reminder for their church
+  app.post('/api/payment-reminders', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      // Super admin cannot use this endpoint - they must use the super-admin endpoint to specify churchId
+      if (req.userRole === 'superAdmin') {
+        return res.status(403).json({ 
+          message: 'Super admins must use /api/super-admin/payment-reminders endpoint to specify churchId explicitly' 
+        });
+      }
+      
+      // Strip server-managed fields from client input
+      const clientData = insertPaymentReminderSchema
+        .omit({ 
+          churchId: true, 
+          reminderCount: true, 
+          emailSent: true, 
+          smsSent: true,
+          emailSentAt: true,
+          smsSentAt: true,
+          lastReminderSent: true,
+          createdAt: true,
+          updatedAt: true
+        })
+        .parse(req.body);
+      
+      const finalData = {
+        ...clientData,
+        churchId: req.session.churchId,
+        reminderCount: 0,
+        emailSent: false,
+        smsSent: false,
+        reminderStatus: 'pending' as const
+      };
+      
+      const reminder = await storage.createPaymentReminder(finalData);
+      res.status(201).json(reminder);
+    } catch (error: any) {
+      console.error('Create payment reminder error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create payment reminder' });
+    }
+  });
+
+  // Church Admin - Update payment reminder
+  app.patch('/api/payment-reminders/:reminderId', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { reminderId } = req.params;
+      
+      // Get reminder to check church ownership
+      const reminder = await storage.getPaymentReminder(reminderId);
+      if (!reminder) {
+        return res.status(404).json({ message: 'Payment reminder not found' });
+      }
+      
+      // Check if reminder belongs to user's church (unless super admin)
+      if (req.userRole !== 'superAdmin' && reminder.churchId !== req.session.churchId) {
+        return res.status(403).json({ message: 'Access denied to this payment reminder' });
+      }
+      
+      // Explicitly whitelist only the fields that church admins can update
+      const whitelistedFields = ['title', 'description', 'amount', 'dueDate', 'priority', 'notes', 'isActive', 'memberId', 'donationId', 'subscriptionId', 'transactionId', 'reminderType'];
+      const filteredBody = Object.fromEntries(
+        Object.entries(req.body).filter(([key]) => whitelistedFields.includes(key))
+      );
+      
+      const allowedUpdates = insertPaymentReminderSchema
+        .pick({ 
+          title: true, 
+          description: true, 
+          amount: true, 
+          dueDate: true, 
+          priority: true, 
+          notes: true, 
+          isActive: true, 
+          memberId: true, 
+          donationId: true, 
+          subscriptionId: true, 
+          transactionId: true, 
+          reminderType: true
+        })
+        .partial()
+        .parse(filteredBody);
+      
+      const updatedReminder = await storage.updatePaymentReminder(reminderId, allowedUpdates);
+      res.json(updatedReminder);
+    } catch (error: any) {
+      console.error('Update payment reminder error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update payment reminder' });
+    }
+  });
+
+  // Church Admin - Mark reminder as sent
+  app.post('/api/payment-reminders/:reminderId/mark-sent', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      const { reminderId } = req.params;
+      const { type } = req.body; // 'email' or 'sms'
+      
+      if (!type || !['email', 'sms'].includes(type)) {
+        return res.status(400).json({ message: 'Type must be either "email" or "sms"' });
+      }
+      
+      // Get reminder to check church ownership
+      const reminder = await storage.getPaymentReminder(reminderId);
+      if (!reminder) {
+        return res.status(404).json({ message: 'Payment reminder not found' });
+      }
+      
+      // Check if reminder belongs to user's church (unless super admin)
+      if (req.userRole !== 'superAdmin' && reminder.churchId !== req.session.churchId) {
+        return res.status(403).json({ message: 'Access denied to this payment reminder' });
+      }
+      
+      const updatedReminder = await storage.markReminderSent(reminderId, type);
+      res.json(updatedReminder);
+    } catch (error: any) {
+      console.error('Mark reminder sent error:', error);
+      res.status(500).json({ message: 'Failed to mark reminder as sent' });
+    }
+  });
+
+  // Church Admin - Get overdue reminders for their church (Super Admin gets all overdue)
+  app.get('/api/payment-reminders/overdue', requireAuth, requireChurchAdmin, async (req: any, res) => {
+    try {
+      // Super admin can see all overdue reminders across churches
+      if (req.userRole === 'superAdmin') {
+        const reminders = await storage.getOverduePaymentReminders();
+        res.json(reminders);
+      } else {
+        // Church admin sees only their church's overdue reminders
+        const reminders = await storage.getOverduePaymentReminders(req.session.churchId);
+        res.json(reminders);
+      }
+    } catch (error: any) {
+      console.error('Get overdue payment reminders error:', error);
+      res.status(500).json({ message: 'Failed to get overdue payment reminders' });
+    }
+  });
+
+  // Super Admin Payment Reminders - Get all reminders across all churches
+  app.get('/api/super-admin/payment-reminders', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const reminders = await storage.getAllPaymentReminders();
+      res.json(reminders);
+    } catch (error: any) {
+      console.error('Get all payment reminders error:', error);
+      res.status(500).json({ message: 'Failed to get payment reminders' });
+    }
+  });
+
+  // Super Admin - Create payment reminder for any church
+  app.post('/api/super-admin/payment-reminders', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      // Strip server-managed fields from client input (super admin must specify churchId)
+      const clientData = insertPaymentReminderSchema
+        .omit({ 
+          reminderCount: true, 
+          emailSent: true, 
+          smsSent: true,
+          emailSentAt: true,
+          smsSentAt: true,
+          lastReminderSent: true,
+          createdAt: true,
+          updatedAt: true
+        })
+        .parse(req.body);
+      
+      // Super admin must provide a valid churchId
+      if (!clientData.churchId) {
+        return res.status(400).json({ 
+          message: 'Super admin must specify churchId when creating payment reminders' 
+        });
+      }
+      
+      const finalData = {
+        ...clientData,
+        reminderCount: 0,
+        emailSent: false,
+        smsSent: false,
+        reminderStatus: clientData.reminderStatus || 'pending' as const
+      };
+      
+      const reminder = await storage.createPaymentReminder(finalData);
+      res.status(201).json(reminder);
+    } catch (error: any) {
+      console.error('Super admin create payment reminder error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create payment reminder' });
+    }
+  });
+
+  // Super Admin - Update any payment reminder
+  app.patch('/api/super-admin/payment-reminders/:reminderId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { reminderId } = req.params;
+      
+      // Explicitly whitelist fields that super admins can update (including churchId)
+      const whitelistedFields = ['title', 'description', 'amount', 'dueDate', 'priority', 'notes', 'isActive', 'memberId', 'donationId', 'subscriptionId', 'transactionId', 'reminderType', 'churchId', 'reminderStatus'];
+      const filteredBody = Object.fromEntries(
+        Object.entries(req.body).filter(([key]) => whitelistedFields.includes(key))
+      );
+      
+      const allowedUpdates = insertPaymentReminderSchema
+        .pick({ 
+          title: true, 
+          description: true, 
+          amount: true, 
+          dueDate: true, 
+          priority: true, 
+          notes: true, 
+          isActive: true, 
+          memberId: true, 
+          donationId: true, 
+          subscriptionId: true, 
+          transactionId: true, 
+          reminderType: true,
+          churchId: true,
+          reminderStatus: true
+        })
+        .partial()
+        .parse(filteredBody);
+      
+      const updatedReminder = await storage.updatePaymentReminder(reminderId, allowedUpdates);
+      res.json(updatedReminder);
+    } catch (error: any) {
+      console.error('Super admin update payment reminder error:', error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to update payment reminder' });
+    }
+  });
+
+  // Super Admin - Delete payment reminder
+  app.delete('/api/super-admin/payment-reminders/:reminderId', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const { reminderId } = req.params;
+      await storage.deletePaymentReminder(reminderId);
+      res.json({ message: 'Payment reminder deleted successfully' });
+    } catch (error: any) {
+      console.error('Delete payment reminder error:', error);
+      res.status(500).json({ message: 'Failed to delete payment reminder' });
+    }
+  });
+
+  // Super Admin - Get all overdue reminders across all churches
+  app.get('/api/super-admin/payment-reminders/overdue', requireAuth, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const reminders = await storage.getOverduePaymentReminders();
+      res.json(reminders);
+    } catch (error: any) {
+      console.error('Get all overdue payment reminders error:', error);
+      res.status(500).json({ message: 'Failed to get overdue payment reminders' });
     }
   });
 

@@ -59,6 +59,9 @@ import {
   paymentProviders,
   type PaymentProvider,
   type InsertPaymentProvider,
+  paymentReminders,
+  type PaymentReminder,
+  type InsertPaymentReminder,
   type Milestone,
   type InsertMilestone,
   type Ticket,
@@ -213,6 +216,16 @@ export interface IStorage {
   updatePaymentProvider(id: string, updates: Partial<InsertPaymentProvider>): Promise<PaymentProvider>;
   deletePaymentProvider(id: string): Promise<void>;
   testPaymentProviderConnection(id: string): Promise<boolean>;
+
+  // Payment reminder operations
+  getAllPaymentReminders(): Promise<PaymentReminder[]>;
+  getPaymentRemindersByChurch(churchId: string): Promise<PaymentReminder[]>;
+  getPaymentReminder(id: string): Promise<PaymentReminder | undefined>;
+  createPaymentReminder(reminder: InsertPaymentReminder): Promise<PaymentReminder>;
+  updatePaymentReminder(id: string, updates: Partial<InsertPaymentReminder>): Promise<PaymentReminder>;
+  deletePaymentReminder(id: string): Promise<void>;
+  markReminderSent(id: string, type: 'email' | 'sms'): Promise<PaymentReminder>;
+  getOverduePaymentReminders(churchId?: string): Promise<PaymentReminder[]>;
 
   // Analytics operations (Super Admin)
   getAnalyticsOverview(): Promise<AnalyticsOverview>;
@@ -1857,6 +1870,103 @@ export class DatabaseStorage implements IStorage {
       return false;
     }
   }
+
+  // Payment reminder operations
+  async getAllPaymentReminders(): Promise<PaymentReminder[]> {
+    return await db.select().from(paymentReminders).orderBy(desc(paymentReminders.createdAt));
+  }
+
+  async getPaymentRemindersByChurch(churchId: string): Promise<PaymentReminder[]> {
+    return await db
+      .select()
+      .from(paymentReminders)
+      .where(eq(paymentReminders.churchId, churchId))
+      .orderBy(desc(paymentReminders.createdAt));
+  }
+
+  async getPaymentReminder(id: string): Promise<PaymentReminder | undefined> {
+    const [reminder] = await db
+      .select()
+      .from(paymentReminders)
+      .where(eq(paymentReminders.id, id));
+    return reminder;
+  }
+
+  async createPaymentReminder(reminder: InsertPaymentReminder): Promise<PaymentReminder> {
+    const [newReminder] = await db
+      .insert(paymentReminders)
+      .values(reminder)
+      .returning();
+    return newReminder;
+  }
+
+  async updatePaymentReminder(id: string, updates: Partial<InsertPaymentReminder>): Promise<PaymentReminder> {
+    const [updatedReminder] = await db
+      .update(paymentReminders)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(paymentReminders.id, id))
+      .returning();
+    return updatedReminder;
+  }
+
+  async deletePaymentReminder(id: string): Promise<void> {
+    await db
+      .delete(paymentReminders)
+      .where(eq(paymentReminders.id, id));
+  }
+
+  async markReminderSent(id: string, type: 'email' | 'sms'): Promise<PaymentReminder> {
+    const updates: any = {
+      lastReminderSent: new Date(),
+      updatedAt: new Date()
+    };
+
+    if (type === 'email') {
+      updates.emailSent = true;
+      updates.emailSentAt = new Date();
+    } else if (type === 'sms') {
+      updates.smsSent = true;
+      updates.smsSentAt = new Date();
+    }
+
+    // Increment reminder count
+    const [currentReminder] = await db
+      .select()
+      .from(paymentReminders)
+      .where(eq(paymentReminders.id, id));
+    
+    if (currentReminder) {
+      updates.reminderCount = (currentReminder.reminderCount || 0) + 1;
+    }
+
+    const [updatedReminder] = await db
+      .update(paymentReminders)
+      .set(updates)
+      .where(eq(paymentReminders.id, id))
+      .returning();
+    
+    return updatedReminder;
+  }
+
+  async getOverduePaymentReminders(churchId?: string): Promise<PaymentReminder[]> {
+    const now = new Date();
+    const whereConditions = [
+      eq(paymentReminders.isActive, true),
+      eq(paymentReminders.reminderStatus, 'pending'),
+      lte(paymentReminders.dueDate, now) // Due date is in the past (overdue)
+    ];
+
+    if (churchId) {
+      whereConditions.push(eq(paymentReminders.churchId, churchId));
+    }
+
+    return await db
+      .select()
+      .from(paymentReminders)
+      .where(and(...whereConditions))
+      .orderBy(desc(paymentReminders.dueDate));
+  }
+
   // Birthday & Anniversary Management Implementation
   async getMilestonesByChurch(churchId: string): Promise<Milestone[]> {
     return await db
