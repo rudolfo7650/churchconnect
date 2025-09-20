@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from "uuid";
 import session from "express-session";
 import { parse } from "cookie";
 import { unsign } from "cookie-signature";
+import "./types"; // Import session type extensions
 
 // Initialize Stripe (only if secret key is available)
 let stripe: Stripe | null = null;
@@ -2367,7 +2368,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         lastConnectionCheck: provider.lastConnectionCheck,
         connectionError: provider.connectionError,
         monthlyVolume: provider.monthlyVolume,
-        transactionCount: provider.transactionCount,
+        transactionCount: provider.totalTransactions,
         createdAt: provider.createdAt,
         updatedAt: provider.updatedAt
       }));
@@ -2400,7 +2401,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         lastConnectionCheck: newProvider.lastConnectionCheck,
         connectionError: newProvider.connectionError,
         monthlyVolume: newProvider.monthlyVolume,
-        transactionCount: newProvider.transactionCount,
+        transactionCount: newProvider.totalTransactions,
         createdAt: newProvider.createdAt,
         updatedAt: newProvider.updatedAt
       };
@@ -2441,7 +2442,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
         lastConnectionCheck: updatedProvider.lastConnectionCheck,
         connectionError: updatedProvider.connectionError,
         monthlyVolume: updatedProvider.monthlyVolume,
-        transactionCount: updatedProvider.transactionCount,
+        transactionCount: updatedProvider.totalTransactions,
         createdAt: updatedProvider.createdAt,
         updatedAt: updatedProvider.updatedAt
       };
@@ -2960,7 +2961,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
   // Heartbeat interval for connection cleanup
   const heartbeatInterval = setInterval(() => {
     const now = Date.now();
-    for (const [connId, conn] of activeConnections) {
+    for (const [connId, conn] of Array.from(activeConnections.entries())) {
       if (now - conn.lastPing > 60000) { // 60 second timeout
         console.log(`Cleaning up dead connection: ${connId}`);
         conn.ws.terminate();
@@ -3268,7 +3269,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
     const roomConns = roomConnections.get(chatRoomId);
     if (!roomConns) return;
 
-    for (const connId of roomConns) {
+    for (const connId of Array.from(roomConns)) {
       if (connId !== excludeConnectionId && activeConnections.has(connId)) {
         const conn = activeConnections.get(connId)!;
         try {
@@ -3288,7 +3289,7 @@ export async function registerRoutes(app: Express, sessionStore?: any): Promise<
 
   // Helper function to broadcast to all connections of a specific role
   function broadcastToRole(userRole: string, message: any, churchId?: string) {
-    for (const [connId, conn] of activeConnections) {
+    for (const [connId, conn] of Array.from(activeConnections.entries())) {
       if (conn.userRole === userRole && (!churchId || conn.churchId === churchId)) {
         try {
           conn.ws.send(JSON.stringify(message));
