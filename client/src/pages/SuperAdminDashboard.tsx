@@ -113,7 +113,7 @@ type MemberTab = 'all' | 'members' | 'church-admins' | 'super-admins';
 type EventTab = 'all' | 'active' | 'inactive' | 'featured';
 type FinancialTab = 'donations' | 'transactions' | 'analytics';
 type SubscriptionTab = 'plans' | 'subscriptions' | 'analytics';
-type PlatformSettingsTab = 'maintenance' | 'configuration' | 'email-templates';
+type PlatformSettingsTab = 'maintenance' | 'configuration' | 'email-templates' | 'dashboard-features';
 
 export default function SuperAdminDashboard() {
   const { toast } = useToast();
@@ -4350,7 +4350,8 @@ export default function SuperAdminDashboard() {
     const platformSettingsTabs = [
       { id: 'maintenance', label: 'Site Maintenance', icon: AlertTriangle },
       { id: 'configuration', label: 'Platform Configuration', icon: Settings2 },
-      { id: 'email-templates', label: 'Email Templates', icon: FileText }
+      { id: 'email-templates', label: 'Email Templates', icon: FileText },
+      { id: 'dashboard-features', label: 'Dashboard Features', icon: Layout }
     ];
 
     const onSubmit = (data: InsertPlatformSettings) => {
@@ -5075,6 +5076,274 @@ export default function SuperAdminDashboard() {
                 </div>
               </form>
             </Form>
+          );
+
+        case 'dashboard-features':
+          return (
+            <div className="space-y-6">
+              {/* Member Dashboard Features */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Layout className="w-5 h-5" />
+                    Member Dashboard Features
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Control which features are visible to members across all churches
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-6 md:grid-cols-2">
+                    {/* Core Features */}
+                    <div className="space-y-4">
+                      <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                        Core Features
+                      </h3>
+                      
+                      <div className="space-y-4">
+                        {Object.entries({
+                          showEvents: { label: "Church Events", icon: Calendar, description: "Display upcoming church events and activities" },
+                          showAnnouncements: { label: "Announcements", icon: Megaphone, description: "Show church announcements and news" },
+                          showPrayerRequests: { label: "Prayer Requests", icon: Heart, description: "Community prayer request sharing" },
+                          showLiveStreams: { label: "Live Streams", icon: Play, description: "Access to live worship services" }
+                        }).map(([key, config]) => (
+                          <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                            <div className="flex items-center gap-3">
+                              <config.icon className="w-4 h-4 text-muted-foreground" />
+                              <div>
+                                <p className="font-medium">{config.label}</p>
+                                <p className="text-xs text-muted-foreground">{config.description}</p>
+                              </div>
+                            </div>
+                            <Switch
+                              checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
+                              onCheckedChange={(checked) => 
+                                updateDashboardFeaturesMutation.mutate({ [key]: checked })
+                              }
+                              disabled={updateDashboardFeaturesMutation.isPending}
+                              data-testid={`switch-member-feature-${key}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Additional Features */}
+                    <div className="space-y-4">
+                      <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                        Additional Features
+                      </h3>
+                      
+                      <div className="space-y-4">
+                        {Object.entries({
+                          showBirthdays: { label: "Member Birthdays", icon: Cake, description: "Celebrate member birthdays" },
+                          showAnniversaries: { label: "Anniversaries", icon: Heart, description: "Wedding anniversary celebrations" },
+                          showCommunityEvents: { label: "Community Events", icon: Globe, description: "Events from other churches" },
+                          showMapsIntegration: { label: "Maps Integration", icon: MapPin, description: "Location services and directions" }
+                        }).map(([key, config]) => (
+                          <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                            <div className="flex items-center gap-3">
+                              <config.icon className="w-4 h-4 text-muted-foreground" />
+                              <div>
+                                <p className="font-medium">{config.label}</p>
+                                <p className="text-xs text-muted-foreground">{config.description}</p>
+                              </div>
+                            </div>
+                            <Switch
+                              checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
+                              onCheckedChange={(checked) => 
+                                updateDashboardFeaturesMutation.mutate({ [key]: checked })
+                              }
+                              disabled={updateDashboardFeaturesMutation.isPending}
+                              data-testid={`switch-member-feature-${key}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <Separator className="my-6" />
+                  
+                  {/* Action Permissions */}
+                  <div className="space-y-4">
+                    <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                      Action Permissions
+                    </h3>
+                    
+                    <div className="grid gap-4 md:grid-cols-3">
+                      {Object.entries({
+                        allowEventRegistration: { label: "Event Registration", description: "Allow members to register for events" },
+                        allowPrayerSubmission: { label: "Prayer Submission", description: "Allow members to submit prayer requests" },
+                        allowAnnouncementComments: { label: "Announcement Comments", description: "Allow members to comment on announcements" }
+                      }).map(([key, config]) => (
+                        <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                          <div>
+                            <p className="font-medium text-sm">{config.label}</p>
+                            <p className="text-xs text-muted-foreground">{config.description}</p>
+                          </div>
+                          <Switch
+                            checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
+                            onCheckedChange={(checked) => 
+                              updateDashboardFeaturesMutation.mutate({ [key]: checked })
+                            }
+                            disabled={updateDashboardFeaturesMutation.isPending}
+                            data-testid={`switch-member-permission-${key}`}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Separator className="my-6" />
+                  
+                  {/* Layout Settings */}
+                  <div className="space-y-4">
+                    <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                      Layout Settings
+                    </h3>
+                    
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {Object.entries({
+                        showCarousel: { label: "Auto-rotation carousel", description: "Show rotating banner on home page" },
+                        compactLayout: { label: "Compact card layout", description: "Use smaller cards for content" },
+                        showFeatureDescriptions: { label: "Show card descriptions", description: "Display detailed descriptions on cards" },
+                        showQuickActions: { label: "Show quick actions", description: "Display quick action buttons for common tasks" }
+                      }).map(([key, config]) => (
+                        <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                          <div>
+                            <p className="font-medium text-sm">{config.label}</p>
+                            <p className="text-xs text-muted-foreground">{config.description}</p>
+                          </div>
+                          <Switch
+                            checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
+                            onCheckedChange={(checked) => 
+                              updateDashboardFeaturesMutation.mutate({ [key]: checked })
+                            }
+                            disabled={updateDashboardFeaturesMutation.isPending}
+                            data-testid={`switch-member-layout-${key}`}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Church Admin Dashboard Features */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Shield className="w-5 h-5" />
+                    Church Admin Dashboard Features
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Control which features are visible to church administrators
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-6 md:grid-cols-2">
+                    {/* Admin Core Features */}
+                    <div className="space-y-4">
+                      <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                        Administrative Features
+                      </h3>
+                      
+                      <div className="space-y-4">
+                        {Object.entries({
+                          showEvents: { label: "Event Management", icon: Calendar, description: "Create and manage church events" },
+                          showAnnouncements: { label: "Announcement Management", icon: Megaphone, description: "Create and publish announcements" },
+                          showPrayerRequests: { label: "Prayer Request Management", icon: Heart, description: "Moderate prayer requests" },
+                          showLiveStreams: { label: "Live Stream Management", icon: Play, description: "Manage worship live streams" }
+                        }).map(([key, config]) => (
+                          <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                            <div className="flex items-center gap-3">
+                              <config.icon className="w-4 h-4 text-muted-foreground" />
+                              <div>
+                                <p className="font-medium">{config.label}</p>
+                                <p className="text-xs text-muted-foreground">{config.description}</p>
+                              </div>
+                            </div>
+                            <Switch
+                              checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
+                              onCheckedChange={(checked) => 
+                                updateDashboardFeaturesMutation.mutate({ [key]: checked })
+                              }
+                              disabled={updateDashboardFeaturesMutation.isPending}
+                              data-testid={`switch-admin-feature-${key}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Admin Management Features */}
+                    <div className="space-y-4">
+                      <h3 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                        Management Features
+                      </h3>
+                      
+                      <div className="space-y-4">
+                        {Object.entries({
+                          showBirthdays: { label: "Birthday Management", icon: Cake, description: "Manage member birthday celebrations" },
+                          showAnniversaries: { label: "Anniversary Management", icon: Heart, description: "Track wedding anniversaries" },
+                          showCommunityEvents: { label: "Community Event Access", icon: Globe, description: "Access to cross-church events" },
+                          showMapsIntegration: { label: "Location Management", icon: MapPin, description: "Church location and directions" }
+                        }).map(([key, config]) => (
+                          <div key={key} className="flex items-center justify-between p-3 rounded-lg border">
+                            <div className="flex items-center gap-3">
+                              <config.icon className="w-4 h-4 text-muted-foreground" />
+                              <div>
+                                <p className="font-medium">{config.label}</p>
+                                <p className="text-xs text-muted-foreground">{config.description}</p>
+                              </div>
+                            </div>
+                            <Switch
+                              checked={dashboardFeatures?.[key as keyof typeof dashboardFeatures] as boolean}
+                              onCheckedChange={(checked) => 
+                                updateDashboardFeaturesMutation.mutate({ [key]: checked })
+                              }
+                              disabled={updateDashboardFeaturesMutation.isPending}
+                              data-testid={`switch-admin-feature-${key}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {dashboardFeaturesLoading && (
+                <Card>
+                  <CardContent className="py-8">
+                    <div className="text-center">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                      <p className="text-muted-foreground">Loading dashboard features...</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {dashboardFeaturesError && (
+                <Card>
+                  <CardContent className="py-8">
+                    <div className="text-center">
+                      <AlertTriangle className="w-8 h-8 mx-auto text-destructive mb-4" />
+                      <p className="text-muted-foreground">Failed to load dashboard features</p>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="mt-4"
+                        onClick={() => queryClient.invalidateQueries({ queryKey: ['/api/super-admin/member-dashboard/settings'] })}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           );
 
         default:
